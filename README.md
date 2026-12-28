@@ -13,9 +13,9 @@ Rama de desarrollo: `develop`. Vue 3, Vite y TypeScript. Tipografías locales co
 ## Fases de desarrollo visual
 - v0.1.0: base Vue/TypeScript, identidad cromática y hero táctico.
 - v0.2.0: carta interactiva con jugadores de futbolín y selección de pizzas.
-- v0.3.0: alineación entera/mitad y mitad, extras por mitad, arrastre y cantidades.
+- v0.3.0: alineación entera/mitad y mitad, extras por mitad y arrastre.
 - v0.4.0: celebración animada de gol y resumen dinámico de la jugada.
-- v0.5.0: refinamientos responsive, accesibilidad y comprobaciones.
+- v0.5.0: refinamientos responsive, accesibilidad y comprobaciones; extras sin cantidades y carrusel móvil.
 
 ## Pruebas
 - `npm test`: reglas del configurador (Vitest).
@@ -26,3 +26,4 @@ Para ver la web desde otro dispositivo de la misma red: `npm run dev -- --host 0
 
 ### Pendiente de contenido real
 Los cuatro sabores y siete extras son datos de demostración en `src/features/pizza/catalog.ts`. El logo es tipográfico provisional. El botón de pedido muestra un diálogo de demostración: no se realizan ventas ni se procesan datos personales. No se han integrado redes sociales ni información del local.
+

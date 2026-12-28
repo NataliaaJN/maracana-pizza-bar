@@ -3,19 +3,13 @@ import { computed } from 'vue'
 import ActionButton from '../../components/ActionButton.vue'
 import PizzaPreview from '../builder/PizzaPreview.vue'
 import { extras, getPizza } from '../pizza/catalog'
-import { sideLabel, type PizzaOrder } from '../builder/model'
+import { selectedSide, sideLabel, type PizzaOrder } from '../builder/model'
 const props = defineProps<{ order:PizzaOrder }>()
 defineEmits<{ orderNow:[]; menu:[]; edit:[] }>()
-const extraSummary = computed(()=>{
-  const counts=new Map<string,{name:string;side:string;count:number}>()
-  for (const topping of props.order.toppings) {
-    const key=topping.id+':'+topping.side
-    const entry=counts.get(key)
-    if(entry)entry.count++
-    else counts.set(key,{name:extras.find(e=>e.id===topping.id)!.name,side:sideLabel[topping.side],count:1})
-  }
-  return [...counts.values()]
-})
+const extraSummary = computed(()=>extras.flatMap(extra=>{
+  const side=selectedSide(props.order,extra.id)
+  return side ? [{name:extra.name,side:sideLabel[side]}] : []
+}))
 </script>
 <template>
   <section class="goal screen" aria-labelledby="goal-title">
@@ -42,7 +36,7 @@ const extraSummary = computed(()=>{
           <li><span v-if="order.mode==='half'">½ </span>{{getPizza(order.left).name}}</li>
           <li v-if="order.mode==='half'">½ {{getPizza(order.right).name}}</li>
         </ul>
-        <ul v-if="extraSummary.length" class="ticket__extras"><li v-for="extra in extraSummary" :key="extra.name+extra.side">Extra: {{extra.name}} <span v-if="extra.count>1">×{{extra.count}}</span><span v-if="order.mode==='half'"> · {{extra.side}}</span></li></ul>
+        <ul v-if="extraSummary.length" class="ticket__extras"><li v-for="extra in extraSummary" :key="extra.name+extra.side">Extra: {{extra.name}}<span v-if="order.mode==='half'"> · {{extra.side}}</span></li></ul>
         <p v-else class="ticket__extras">Sin extras</p>
         <button class="goal__edit" @click="$emit('edit')"><span aria-hidden="true">✎</span> Editar mi jugada</button>
       </article>

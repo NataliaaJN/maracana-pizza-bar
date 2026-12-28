@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ActionButton from '../../components/ActionButton.vue'
 import { asset, extras, getPizza, pizzas, type ExtraId, type PizzaId } from '../pizza/catalog'
 import PizzaPreview from './PizzaPreview.vue'
-import { addExtra, countExtras, removeExtra, setMode, sideAt, validPoint, type PizzaOrder, type Side } from './model'
+import { addExtra, selectionState, toggleExtra, setMode, sideAt, validPoint, type PizzaOrder, type Side } from './model'
 const props = defineProps<{ order: PizzaOrder }>()
 const emit = defineEmits<{ update:[order:PizzaOrder]; back:[]; continue:[] }>()
 const side = ref<Side>(props.order.mode==='whole' ? 'whole':'left')
@@ -14,6 +14,20 @@ const drag = ref<{id:ExtraId,x:number,y:number,startX:number,startY:number,point
 const previewHost = ref<HTMLElement|null>(null)
 const mobileDropHost = ref<HTMLElement|null>(null)
 const mobileDrop = ref(false)
+const carousel = ref<HTMLElement|null>(null)
+const canScrollBack = ref(false)
+const canScrollNext = ref(true)
+let carouselObserver: ResizeObserver|undefined
+function updateCarousel() {
+  const el=carousel.value
+  if(!el)return
+  canScrollBack.value=el.scrollLeft>2
+  canScrollNext.value=el.scrollLeft+el.clientWidth<el.scrollWidth-2
+}
+function scrollCarousel(direction:number) {
+  carousel.value?.scrollBy({left:direction*(carousel.value.clientWidth*.8),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+const states = computed(()=>Object.fromEntries(extras.map(extra=>[extra.id,selectionState(props.order,extra.id,side.value)])))
 const suppressClick=ref(false)
 let clickTimer: ReturnType<typeof setTimeout>|undefined
 const switchMode = (mode: PizzaOrder['mode']) => {
@@ -22,13 +36,10 @@ const switchMode = (mode: PizzaOrder['mode']) => {
   emit('update',setMode(props.order,mode))
 }
 const choose = (which:'left'|'right',event:Event) => emit('update',{...props.order,[which]:(event.target as HTMLSelectElement).value as PizzaId})
-function add(id:ExtraId, target=side.value) {
-  const next=addExtra(props.order,id,target)
-  if(next!==props.order){emit('update',next);liveMessage.value=extras.find(e=>e.id===id)!.name+' añadido'}
-}
-function remove(id:ExtraId) {
-  emit('update',removeExtra(props.order,id,side.value))
-  liveMessage.value=extras.find(e=>e.id===id)!.name+' retirado'
+function toggle(id:ExtraId) {
+  const next=toggleExtra(props.order,id,side.value)
+  emit('update',next)
+  liveMessage.value=extras.find(e=>e.id===id)!.name+(selectionState(next,id,side.value)==='selected'?' añadido':' retirado')
 }
 function pointerStart(event:PointerEvent,id:ExtraId) {
   if(event.button!==0)return
@@ -62,11 +73,21 @@ function pointerFinish(event:PointerEvent) {
   if(next!==props.order){emit('update',next);liveMessage.value=extras.find(e=>e.id===state.id)!.name+' añadido'}
 }
 function pointerCancel(){drag.value=null;mobileDrop.value=false}
-function handleClick(id:ExtraId){if(!suppressClick.value)add(id)}
-onBeforeUnmount(()=>clearTimeout(clickTimer))
+function handleClick(id:ExtraId){if(!suppressClick.value)toggle(id)}
+onMounted(()=>{
+  updateCarousel()
+  if(carousel.value){
+    carouselObserver=new ResizeObserver(updateCarousel)
+    carouselObserver.observe(carousel.value)
+  }
+})
+onBeforeUnmount(()=>{
+  clearTimeout(clickTimer)
+  carouselObserver?.disconnect()
+})
 </script>
 <template>
-  <section class="builder screen" aria-labelledby="builder-title">
+  <section class="builder screen" :class="{'builder--split':split}" aria-labelledby="builder-title">
     <div class="builder__copy">
       <h1 id="builder-title" class="display display--whole" v-if="!split">La alineación.<br/><em>{{pizza.name}}</em></h1>
       <h1 id="builder-title" class="display" v-else>Mitad y<br/><em>mitad.</em></h1>
@@ -90,22 +111,30 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
       <PizzaPreview :order="order" :active-side="side" :show-labels="!drag?.active" :drop-active="drag?.active" @select-side="side=$event"/>
     </div>
     <aside class="subs" aria-labelledby="subs-title">
-      <h2 id="subs-title" class="display">Suplentes</h2>
+      <div class="subs__heading">
+        <h2 id="subs-title" class="display">Suplentes</h2>
+        <div class="carousel-controls">
+          <button type="button" aria-label="Suplentes anteriores" :disabled="!canScrollBack" @click="scrollCarousel(-1)">‹</button>
+          <button type="button" aria-label="Más suplentes" :disabled="!canScrollNext" @click="scrollCarousel(1)">›</button>
+        </div>
+      </div>
       <div class="accent-line"></div>
-      <p>Añade un extra</p>
+      
       <div v-if="split" class="segmented segmented--small" role="group" aria-label="Mitad que recibe extras">
         <button v-for="item in [{key:'left',label:'Mitad 1'},{key:'right',label:'Mitad 2'},{key:'both',label:'Ambas'}] as const" :key="item.key" :class="{active:side===item.key}" :aria-pressed="side===item.key" @click="side=item.key">{{item.label}}</button>
       </div>
-      <p class="drag-help">Arrastra a la pizza o pulsa +</p>
-      <div class="subs__list" tabindex="0" aria-label="Lista de ingredientes extra">
-        <div v-for="extra in extras" :key="extra.id" class="extra-row">
-          <button type="button" class="extra-row__image" :aria-label="'Añadir '+extra.name" @pointerdown="pointerStart($event,extra.id)" @pointermove="pointerMove" @pointerup="pointerFinish" @pointercancel="pointerCancel" @lostpointercapture="pointerCancel" @click="handleClick(extra.id)"><img draggable="false" :src="asset(extra.id)" alt=""/></button>
-          <span class="extra-row__name">{{extra.name}}</span>
-          <div v-if="countExtras(order,extra.id,side)>0" class="quantity">
-            <button :aria-label="'Quitar '+extra.name" @click="remove(extra.id)">−</button><span>{{countExtras(order,extra.id,side)}}</span><button :disabled="countExtras(order,extra.id,side)>=3" :aria-label="'Añadir '+extra.name" @click="add(extra.id)">+</button>
-          </div>
-          <button v-else class="round-control" :aria-label="'Añadir '+extra.name" @click="add(extra.id)">+</button>
-        </div>
+      <p class="drag-help">Pulsa para añadir o quitar · Arrastra a la pizza</p>
+      <div class="subs__list" ref="carousel" tabindex="0" aria-label="Lista de ingredientes extra" @scroll.passive="updateCarousel">
+        <button v-for="extra in extras" :key="extra.id" type="button" class="extra-card"
+          :class="'extra-card--'+states[extra.id]"
+          :aria-label="extra.name" :aria-pressed="states[extra.id]==='partial'?'mixed':states[extra.id]==='selected'"
+          @pointerdown="pointerStart($event,extra.id)" @pointermove="pointerMove" @pointerup="pointerFinish"
+          @pointercancel="pointerCancel" @lostpointercapture="pointerCancel" @click="handleClick(extra.id)">
+          <span class="extra-card__indicator" aria-hidden="true">{{states[extra.id]==='selected'?'✓':states[extra.id]==='partial'?'−':'+'}}</span>
+          <img draggable="false" :src="asset(extra.id)" alt=""/>
+          <span class="extra-card__name">{{extra.name}}</span>
+          <span v-if="states[extra.id]==='partial'" class="extra-card__partial">{{selectionState(order,extra.id,'left')==='selected'?'Mitad 1':'Mitad 2'}}</span>
+        </button>
       </div>
       <div class="subs__actions"><ActionButton @click="$emit('continue')">Continuar</ActionButton><ActionButton variant="outline" :arrow="false" @click="$emit('back')">Volver al equipo</ActionButton></div>
     </aside>
@@ -171,21 +200,24 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
 .subs p.drag-help {font-size:.77rem;color:#debdcf;margin:9px 0 4px}
 .segmented--small {max-width:none}
 .segmented--small button {font-size:clamp(.92rem,1.1vw,1.05rem)}
-.subs__list {display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(44px,1fr);align-content:stretch;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b9d519 #401337;padding:0 5px 0 0}
+.subs__heading {display:flex;align-items:center;justify-content:space-between}
+.carousel-controls {display:none}
+.subs__list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(82px,1fr);gap:8px;align-content:stretch;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b9d519 #401337;padding:4px}
 .subs__list:focus-visible {outline-offset:0}
-.extra-row {padding:4px 2px;display:grid;grid-template-columns:clamp(40px,4.1vw,67px) minmax(0,1fr) auto;gap:9px;align-items:center;border-bottom:1px solid #f1e0cf2b}
-.extra-row__image {padding:0;cursor:grab;touch-action:none;transition:transform .2s}
-.extra-row__image:hover {transform:scale(1.1)}
-.extra-row__image:active {cursor:grabbing}
-.extra-row__image img {width:100%;height:clamp(30px,4.6svh,48px);object-fit:contain;filter:drop-shadow(0 5px 3px #1a0717aa);pointer-events:none;user-select:none}
-.extra-row__name {font:italic 700 clamp(1.05rem,1.4vw,1.5rem)/1.05 'Barlow Condensed',sans-serif}
-.extra-row .round-control {width:clamp(29px,2.1vw,36px);height:clamp(29px,2.1vw,36px);font-size:25px}
-.quantity {display:flex;align-items:center;gap:3px;border:1px solid var(--lime);border-radius:100px;padding:2px;color:var(--lime);font-weight:700;font-size:.95rem}
-.quantity button {width:clamp(23px,1.7vw,27px);height:clamp(23px,1.7vw,27px);padding:0;border-radius:50%;font-weight:700;font-size:1.2rem;line-height:1}
-.quantity button:last-child {background:var(--lime);color:var(--plum)}
-.subs__actions {margin-top:clamp(12px,2svh,20px);display:grid;gap:8px;flex-shrink:0}
-.subs__actions .action-button {width:100%;font-size:clamp(1rem,1.45vw,1.38rem);padding:.6em .8em;gap:12px}
-.subs__actions .action-button--outline {border-color:#d5f62785;font-size:clamp(.9rem,1.2vw,1.1rem);padding:.55em .8em}
+.extra-card {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:6px 4px;border:1px solid #a477a46b;border-radius:10px;background:#57314c65;cursor:grab;touch-action:none;user-select:none;transition:border-color .18s,background .18s}
+.extra-card:hover {border-color:var(--lime)}
+.extra-card:focus-visible {outline-offset:-3px}
+.extra-card:active {cursor:grabbing}
+.extra-card img {width:86%;flex:1;min-height:0;max-height:clamp(44px,9svh,90px);object-fit:contain;filter:drop-shadow(0 5px 3px #1a0717aa);pointer-events:none}
+.extra-card__name {font:italic 700 clamp(1.05rem,1.35vw,1.45rem)/1 'Barlow Condensed',sans-serif}
+.extra-card__indicator {position:absolute;top:5px;right:5px;width:25px;height:25px;display:grid;place-items:center;border:1px solid var(--lime);border-radius:50%;color:var(--lime);font:700 19px/1 'DM Sans',sans-serif;z-index:1}
+.extra-card--selected {border-color:var(--lime);background:#d7f62718;box-shadow:inset 0 0 0 1px var(--lime)}
+.extra-card--selected .extra-card__indicator {background:var(--lime);color:var(--plum-deep)}
+.extra-card--partial {border-color:var(--lime);border-style:dashed;background:#d7f6270c}
+.extra-card__partial {font-size:.68rem;color:var(--lime)}
+.subs__actions {margin-top:clamp(12px,2svh,20px);display:grid;grid-auto-rows:1fr;gap:8px;flex-shrink:0}
+.subs__actions .action-button {width:100%;min-height:44px;font-size:clamp(1rem,1.45vw,1.38rem);padding:.6em .8em;gap:8px}
+.subs__actions .action-button--outline {border-color:#d5f62785}
 .drag-ghost {position:fixed;z-index:100;width:88px;height:88px;transform:translate(-50%,-50%) rotate(-12deg);pointer-events:none;filter:drop-shadow(0 7px 5px #1a0717aa)}
 .mobile-drop-target {position:fixed;z-index:90;top:10px;right:12px;width:min(36vw,180px);padding:10px;background:#35102eee;border:2px dashed var(--lime);border-radius:14px;box-shadow:0 8px 26px #170614aa;pointer-events:none;text-align:center}
 .mobile-drop-target span {display:block;color:var(--lime);font-weight:700;font-size:.8rem;margin-bottom:4px}
@@ -195,8 +227,6 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
 }
 @media(max-width:1150px) and (min-width:851px) {
   .builder {gap:16px;padding-inline:24px;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr)}
-  .extra-row {grid-template-columns:36px minmax(0,1fr) auto;gap:5px}
-  .extra-row__name {font-size:1.05rem}
   .subs {padding-left:0}
   .builder__visual {padding-inline:9px}
 }
@@ -210,25 +240,38 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
   .subs__actions {margin-top:10px;gap:6px}
 }
 @media(max-width:850px) {
-  .builder {--pizza-limit:min(86%,490px);grid-template-columns:1fr;align-content:start;padding:104px var(--gutter) 30px;gap:24px}
-  .builder__copy h1,.builder__copy h1.display--whole {font-size:clamp(2.8rem,10vw,5rem);margin-bottom:10px}
-  .builder__copy p {margin-bottom:12px}
-  .builder__visual {padding:38px 0 44px}
-  .builder__pitch {inset:3px 0}
-  .editing-label {font-size:.95rem}
-  .half-selectors {display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .half-selectors p {grid-column:1/-1;margin-bottom:0}
+  .builder {height:100svh;min-height:600px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(140px,1fr) auto;align-content:start;padding:76px var(--gutter) 14px;gap:10px}
+  .builder--split {min-height:670px}
+  .builder__copy h1,.builder__copy h1.display--whole {font-size:clamp(1.8rem,5.4vw,2.7rem);margin-bottom:8px}
+  .builder__copy h1 br {display:none}
+  .builder__copy h1 em::before {content:" "}
+  .builder__copy .accent-line,.subs .accent-line {display:none}
+  .builder__copy p {font-size:.78rem;margin-bottom:8px}
+  .segmented {padding:2px}
+  .segmented button {padding:.45em .35em;font-size:1rem}
+  .builder__visual {padding:12px 0;min-height:0;container-type:size}
+  .builder__visual :deep(.pizza-preview) {width:min(85%,430px,100cqh)}
+  .builder__pitch {inset:0}
+  .builder__pitch::before,.builder__pitch::after {height:18px}
+  .editing-label,.builder__visual :deep(.half-labels) {display:none}
+  .half-selectors {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .half-selectors p {display:none}
   .half-select {margin:0;padding:0;border:0;gap:5px}
-  .half-select img {width:32px;height:44px}
-  .subs {border-top:1px solid #d5f62740;padding:20px 0 0}
-  .subs h2 {font-size:3.1rem}
-  .subs__list {grid-auto-rows:auto;align-content:start;max-height:none;overflow:visible}
-  .extra-row {grid-template-columns:52px 1fr auto;padding:10px 0}
-  .extra-row__image img {height:44px}
-  .extra-row__name {font-size:1.35rem}
-  .extra-row .round-control {width:36px;height:36px}
-  .subs__actions .action-button {font-size:1.2rem}
-  .subs__actions {max-width:480px}
-  .subs .segmented {max-width:100%}
+  .half-select img {display:none}
+  .half-select>span {gap:3px;font-size:.88rem}
+  .half-select select {padding:.38em .6em;font-size:1rem;min-height:34px}
+  .subs {border-top:1px solid #d5f62740;padding:8px 0 0}
+  .subs h2 {font-size:2rem;margin:0 0 5px}
+  .carousel-controls {display:flex;gap:6px}
+  .carousel-controls button {width:36px;height:36px;padding:0;border:1px solid #d5f62785;border-radius:50%;font-size:1.5rem;line-height:1;color:var(--lime)}
+  .subs .segmented {margin-top:4px}
+  .subs p.drag-help {font-size:.72rem;margin:5px 0 3px}
+  .subs__list {display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:clamp(94px,27%,132px);grid-template-rows:1fr;grid-auto-rows:auto;align-content:start;flex:none;gap:8px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scroll-padding-inline:4px;padding:4px 4px 8px;touch-action:pan-x}
+  .extra-card {scroll-snap-align:start;height:clamp(88px,13svh,118px);padding:5px 3px;touch-action:pan-x}
+  .extra-card img {max-height:62px}
+  .extra-card__name {font-size:1.1rem}
+  .extra-card__indicator {width:23px;height:23px}
+  .subs__actions {grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px;gap:8px}
+  .subs__actions .action-button {font-size:clamp(.78rem,3.4vw,1rem);padding:.5em .35em;min-height:44px;gap:4px}
 }
 </style>
