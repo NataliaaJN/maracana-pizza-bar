@@ -3,9 +3,26 @@
 Experiencia interactiva de carta y configuración de pizzas inspirada en un futbolín. Prototipo visual: sabores, marca, horarios y pedidos pendientes de validar.
 
 ## Desarrollo
-- Node.js 20.19+ o 22.12+
+- Node.js 22.12+ (recomendado: Node 24 LTS)
 - `npm ci`
 - `npm run dev`
 - `npm run build` (comprobación de tipos y compilación)
 
 Rama de desarrollo: `develop`. Vue 3, Vite y TypeScript. Tipografías locales con licencia OFL; recursos visuales originales generados a partir de las referencias aprobadas.
+
+## Fases de desarrollo visual
+- v0.1.0: base Vue/TypeScript, identidad cromática y hero táctico.
+- v0.2.0: carta interactiva con jugadores de futbolín y selección de pizzas.
+- v0.3.0: alineación entera/mitad y mitad, extras por mitad, arrastre y cantidades.
+- v0.4.0: celebración animada de gol y resumen dinámico de la jugada.
+- v0.5.0: refinamientos responsive, accesibilidad y comprobaciones.
+
+## Pruebas
+- `npm test`: reglas del configurador (Vitest).
+- `npx playwright install chromium`: instalar navegador para pruebas locales, una sola vez.
+- `npm run test:e2e`: recorrido desktop y móvil, selección, personalización, arrastre, resumen y diálogo de pedido.
+
+Para ver la web desde otro dispositivo de la misma red: `npm run dev -- --host 0.0.0.0`.
+
+### Pendiente de contenido real
+Los cuatro sabores y siete extras son datos de demostración en `src/features/pizza/catalog.ts`. El logo es tipográfico provisional. El botón de pedido muestra un diálogo de demostración: no se realizan ventas ni se procesan datos personales. No se han integrado redes sociales ni información del local.

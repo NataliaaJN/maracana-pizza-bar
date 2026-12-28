@@ -38,7 +38,7 @@ const extraSummary = computed(()=>{
       <h3>Extras</h3>
       <ul v-if="extraSummary.length" class="ticket__extras"><li v-for="extra in extraSummary" :key="extra.name+extra.side">+ {{extra.name}} <span v-if="extra.count>1">×{{extra.count}}</span><small v-if="order.mode==='half'">{{extra.side}}</small></li></ul>
       <p v-else class="ticket__extras">Sin extras</p>
-      <div class="ticket__tactic" aria-hidden="true">× &nbsp; ┄┄➜ &nbsp; ○<br/> &nbsp; ↗ &nbsp; &nbsp; &nbsp; ×</div>
+      <div class="ticket__tactic" aria-hidden="true">× &nbsp; - - → &nbsp; ○<br/> &nbsp; / &nbsp; &nbsp; &nbsp; ×</div>
     </article>
     <div class="goal__actions"><ActionButton variant="dark" @click="$emit('orderNow')">Pedir ahora</ActionButton><button class="goal__outline" @click="$emit('menu')">Volver a la carta</button><button class="goal__edit" @click="$emit('edit')">Editar mi jugada</button></div>
   </section>

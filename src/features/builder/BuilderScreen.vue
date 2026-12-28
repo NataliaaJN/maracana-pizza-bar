@@ -12,6 +12,8 @@ const split = computed(()=>props.order.mode==='half')
 const liveMessage = ref('')
 const drag = ref<{id:ExtraId,x:number,y:number,startX:number,startY:number,pointerId:number,active:boolean}|null>(null)
 const previewHost = ref<HTMLElement|null>(null)
+const mobileDropHost = ref<HTMLElement|null>(null)
+const mobileDrop = ref(false)
 const suppressClick=ref(false)
 let clickTimer: ReturnType<typeof setTimeout>|undefined
 const switchMode = (mode: PizzaOrder['mode']) => {
@@ -29,8 +31,10 @@ function remove(id:ExtraId) {
   liveMessage.value=extras.find(e=>e.id===id)!.name+' retirado'
 }
 function pointerStart(event:PointerEvent,id:ExtraId) {
-  if(event.button!==0 || countExtras(props.order,id,side.value)>=3)return
+  if(event.button!==0)return
   const element=event.currentTarget as HTMLElement
+  const bounds = previewHost.value?.getBoundingClientRect()
+  mobileDrop.value = !!(window.innerWidth <= 850 && bounds && (bounds.top < 0 || bounds.bottom > window.innerHeight))
   element.setPointerCapture(event.pointerId)
   drag.value={id,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,pointerId:event.pointerId,active:false}
 }
@@ -42,11 +46,13 @@ function pointerMove(event:PointerEvent) {
 function pointerFinish(event:PointerEvent) {
   const state=drag.value
   if(!state||state.pointerId!==event.pointerId)return
+  const surface=(mobileDrop.value ? mobileDropHost.value : previewHost.value)?.querySelector('[data-pizza-surface]')
+  const bounds=surface?.getBoundingClientRect()
   drag.value=null
+  mobileDrop.value=false
   if(!state.active)return
   suppressClick.value=true
   clearTimeout(clickTimer);clickTimer=setTimeout(()=>suppressClick.value=false,100)
-  const bounds=previewHost.value?.querySelector('[data-pizza-surface]')?.getBoundingClientRect()
   if(!bounds)return
   const position={x:(event.clientX-bounds.left)/bounds.width*100,y:(event.clientY-bounds.top)/bounds.height*100}
   if(!validPoint(position)){liveMessage.value='Arrastra el ingrediente dentro de la pizza';return}
@@ -55,7 +61,7 @@ function pointerFinish(event:PointerEvent) {
   const next=addExtra(props.order,state.id,target,position)
   if(next!==props.order){emit('update',next);liveMessage.value=extras.find(e=>e.id===state.id)!.name+' añadido'}
 }
-function pointerCancel(){drag.value=null}
+function pointerCancel(){drag.value=null;mobileDrop.value=false}
 function handleClick(id:ExtraId){if(!suppressClick.value)add(id)}
 onBeforeUnmount(()=>clearTimeout(clickTimer))
 </script>
@@ -63,7 +69,7 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
   <section class="builder screen" aria-labelledby="builder-title">
     <div class="builder__pitch" aria-hidden="true"><div class="builder__rod builder__rod--top"><img :src="asset('player-lime')" alt=""/></div><div class="builder__rod builder__rod--bottom"><img :src="asset('player-cream')" alt=""/></div></div>
     <div class="builder__copy">
-      <h1 id="builder-title" class="display" v-if="!split">La alineación.<br/><em>{{pizza.name}}</em></h1>
+      <h1 id="builder-title" class="display display--whole" v-if="!split">La alineación.<br/><em>{{pizza.name}}</em></h1>
       <h1 id="builder-title" class="display" v-else>Mitad y<br/><em>mitad.</em></h1>
       <div class="accent-line"></div>
       <p v-if="!split">{{pizza.ingredients.join(', ')}}.</p>
@@ -103,7 +109,8 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
       </div>
       <div class="subs__actions"><ActionButton @click="$emit('continue')">Continuar</ActionButton><ActionButton variant="outline" :arrow="false" @click="$emit('back')">Volver al equipo</ActionButton></div>
     </aside>
-    <div v-if="drag?.active" class="drag-ghost" :style="{left:drag.x+'px',top:drag.y+'px'}" aria-hidden="true"><img :src="asset(drag.id)" alt=""/></div>
+    <Teleport to="body"><div v-if="drag?.active && mobileDrop" ref="mobileDropHost" class="mobile-drop-target" aria-hidden="true"><span>Suelta aquí</span><PizzaPreview :order="order" compact/></div></Teleport>
+    <Teleport to="body"><div v-if="drag?.active" class="drag-ghost" :style="{left:drag.x+'px',top:drag.y+'px'}" aria-hidden="true"><img :src="asset(drag.id)" alt=""/></div></Teleport>
     <span class="sr-only" aria-live="polite">{{liveMessage}}</span>
   </section>
 </template>
@@ -114,9 +121,9 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
 .builder__rod::before,.builder__rod::after{content:"";position:absolute;width:13%;height:28px;border-radius:10px;background:linear-gradient(0deg,#7c950e,var(--lime) 65%,#e7fa65);box-shadow:0 7px 12px #180517aa}
 .builder__rod::before{left:-2%}.builder__rod::after{right:-2%}
 .builder__rod img{position:absolute;height:106px;max-width:none;bottom:-42px;filter:drop-shadow(0 6px 6px #16051299)}
-.builder__rod--top{top:45px}.builder__rod--bottom{bottom:38px}
+.builder__rod--top{top:58px;left:29%;right:29%}.builder__rod--bottom{bottom:38px}
 .builder__copy,.subs{z-index:1;min-width:0}
-.builder__copy h1{font-size:clamp(2.6rem,4.7vw,5.6rem);margin-bottom:20px}
+.builder__copy h1{font-size:clamp(2.6rem,4.7vw,5.6rem);margin-bottom:20px}.builder__copy h1.display--whole{font-size:clamp(2.15rem,3.55vw,4.4rem)}.display--whole em{font-size:1.28em}
 .accent-line{width:46px;height:5px;border-radius:3px;background:var(--lime);transform:skewX(-11deg);margin:0 0 18px}
 .builder__copy p,.subs p{font-size:clamp(.95rem,1.25vw,1.25rem);line-height:1.4;margin-bottom:24px}
 .segmented{display:flex;border:1.5px solid var(--lime);border-radius:100px;padding:2px;width:100%;max-width:330px}
@@ -148,8 +155,8 @@ onBeforeUnmount(()=>clearTimeout(clickTimer))
 .quantity button:last-child{background:var(--lime);color:var(--plum)}
 .subs__actions{margin-top:22px;display:grid;gap:10px}.subs__actions .action-button{width:100%;font-size:clamp(1rem,1.6vw,1.5rem);padding:.65em .85em;gap:12px}
 .drag-ghost{position:fixed;z-index:100;width:88px;height:88px;transform:translate(-50%,-50%) rotate(-12deg);pointer-events:none;filter:drop-shadow(0 7px 5px #1a0717aa)}
-.drag-ghost img{width:100%;height:100%;object-fit:contain}
+.mobile-drop-target{position:fixed;z-index:90;top:10px;right:12px;width:min(36vw,180px);padding:10px;background:#35102eee;border:2px dashed var(--lime);border-radius:14px;box-shadow:0 8px 26px #170614aa;pointer-events:none;text-align:center}.mobile-drop-target span{display:block;color:var(--lime);font-weight:700;font-size:.8rem;margin-bottom:4px}.drag-ghost img{width:100%;height:100%;object-fit:contain}
 @media(min-width:1200px){.builder{padding-left:4.3vw;padding-right:4.3vw}}
 @media(max-width:1150px) and (min-width:851px){.builder{gap:20px;--gutter:24px;grid-template-columns: .9fr 1.5fr 1fr}.extra-row{grid-template-columns:40px 1fr auto;gap:5px}.extra-row__name{font-size:1.05rem}.quantity button{width:22px;height:22px}.subs{padding-left:12px}.extra-row .round-control{width:30px;height:30px}}
-@media(max-width:850px){.builder{grid-template-columns:1fr;align-content:start;padding:115px var(--gutter) 35px;gap:28px}.builder__rod--top{top:84px;left:40%;right:-10%}.builder__rod--bottom{display:none}.builder__copy h1{font-size:clamp(3rem,10vw,5rem);margin-bottom:14px}.builder__copy p{margin-bottom:14px}.builder__visual{margin:12px 0 24px}.editing-label{top:-9%;left:6%;font-size:.95rem}.half-selectors{display:grid;grid-template-columns:1fr 1fr;gap:12px}.half-selectors p{grid-column:1/-1;margin-bottom:0}.half-select{margin:0;padding:0;border:0}.subs{border-left:0;border-top:1px solid #d5f62770;padding:24px 0 0}.subs h2{font-size:3.3rem}.subs__list{max-height:none;overflow:visible}.extra-row{grid-template-columns:62px 1fr auto}.extra-row__name{font-size:1.4rem}.subs__actions .action-button{font-size:1.2rem}.subs__actions{max-width:480px}.subs .segmented{max-width:100%}.builder__pitch{background:none}}
+@media(max-width:850px){.builder{grid-template-columns:1fr;align-content:start;padding:115px var(--gutter) 35px;gap:28px}.builder__rod--top{display:none}.builder__rod--bottom{display:none}.builder__copy h1,.builder__copy h1.display--whole{font-size:clamp(2.8rem,10vw,5rem);margin-bottom:14px}.builder__copy p{margin-bottom:14px}.builder__visual{margin:12px 0 24px}.editing-label{top:-9%;left:6%;font-size:.95rem}.half-selectors{display:grid;grid-template-columns:1fr 1fr;gap:12px}.half-selectors p{grid-column:1/-1;margin-bottom:0}.half-select{margin:0;padding:0;border:0}.subs{border-left:0;border-top:1px solid #d5f62770;padding:24px 0 0}.subs h2{font-size:3.3rem}.subs__list{max-height:none;overflow:visible}.extra-row{grid-template-columns:62px 1fr auto}.extra-row__name{font-size:1.4rem}.subs__actions .action-button{font-size:1.2rem}.subs__actions{max-width:480px}.subs .segmented{max-width:100%}.builder__pitch{background:none}}
 </style>

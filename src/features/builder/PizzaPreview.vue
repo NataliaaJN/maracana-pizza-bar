@@ -48,12 +48,12 @@ const toppings = computed(()=>props.order.toppings.flatMap(t=>toppingPositions(t
 .topping-enter-from{opacity:0;transform:translate(-50%,-75%) scale(1.7) rotate(var(--rotation))}.topping-enter-active,.topping-leave-active{transition:transform .28s,opacity .28s}.topping-leave-to{opacity:0;transform:translate(-50%,-50%) scale(.4)}
 .pizza-half-target{position:absolute;top:0;bottom:0;width:50%;z-index:5;border-radius:100% 0 0 100%/50% 0 0 50%}.pizza-half-target--left{left:0}.pizza-half-target--right{right:0;border-radius:0 100% 100% 0/0 50% 50% 0}
 .half-labels{display:flex;justify-content:space-around;position:absolute;bottom:-10%;width:100%;gap:15px}.half-labels button{border:1.5px solid var(--cream);padding:.25em 1.15em;border-radius:100px;font:italic 700 clamp(1rem,1.8vw,1.65rem)/1.1 'Barlow Condensed',sans-serif}.half-labels .active{color:var(--lime);border-color:var(--lime)}
-.annotations{position:absolute;inset:0;pointer-events:none;font:italic 700 clamp(1.15rem,2vw,2rem)/1.05 'Barlow Condensed',sans-serif;color:var(--cream)}
+.annotations{position:absolute;inset:0;pointer-events:none;font:400 clamp(1.15rem,2.4vw,2.2rem)/1.05 'Caveat',sans-serif;color:var(--cream)}
 .annotation{position:absolute;filter:drop-shadow(0 3px 3px #241022);transform:rotate(-8deg)}
 .annotation i{position:absolute;border:3px solid var(--lime);border-right:0;border-top:0;width:75px;height:53px;border-radius:0 0 0 75%;transform:rotate(-30deg)}
 .annotation i::after{content:"";position:absolute;bottom:-4px;right:-4px;width:13px;height:13px;border-top:3px solid var(--lime);border-right:3px solid var(--lime);transform:rotate(45deg)}
-.annotation--tomato{top:-2%;left:4%}.annotation--tomato i{top:105%;left:45%;transform:rotate(40deg)}
-.annotation--cheese{right:-2%;top:5%;transform:rotate(7deg)}.annotation--cheese i{top:95%;right:40%;transform:rotate(125deg)}
-.annotation--basil{bottom:9%;left:-9%}.annotation--basil i{bottom:25%;left:100%;transform:rotate(175deg)}
+.annotation--tomato{top:-2%;left:4%}.annotation--tomato i{top:105%;left:45%;width:92px;height:85px;transform:rotate(28deg)}
+.annotation--cheese{right:-2%;top:5%;transform:rotate(7deg)}.annotation--cheese i{top:95%;right:40%;width:91px;height:82px;transform:rotate(110deg)}
+.annotation--basil{bottom:9%;left:-9%}.annotation--basil i{bottom:65%;left:85%;border:0;border-bottom:3px solid var(--lime);width:135px;height:39px;border-radius:0 0 45% 0;transform:rotate(-27deg)}
 @media(max-width:850px){.annotations{display:none}.half-labels{bottom:-9%}.pizza-preview{width:min(86%,490px)}.pizza-preview--compact{width:100%}}
 </style>
