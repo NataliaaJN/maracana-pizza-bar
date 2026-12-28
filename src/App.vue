@@ -3,19 +3,23 @@ import { ref } from 'vue'
 import BrandHeader from './components/BrandHeader.vue'
 import HeroScreen from './features/landing/HeroScreen.vue'
 import MenuScreen from './features/menu/MenuScreen.vue'
+import BuilderScreen from './features/builder/BuilderScreen.vue'
+import { newOrder } from './features/builder/model'
 import { type PizzaId } from './features/pizza/catalog'
-
-const screen = ref<'home' | 'menu'>('home')
+const screen = ref<'home' | 'menu' | 'builder'>('home')
 const selected = ref<PizzaId>('caprese')
+const order = ref(newOrder(selected.value))
 const info = ref(false)
 const openMenu = () => { screen.value = 'menu' }
+const customize = () => { order.value = newOrder(selected.value);screen.value='builder' }
 </script>
 <template>
   <BrandHeader @home="screen='home'" @menu="openMenu" @order="openMenu" @info="info=true"/>
   <main>
     <Transition name="screen" mode="out-in">
       <HeroScreen v-if="screen==='home'" @explore="openMenu"/>
-      <MenuScreen v-else :selected="selected" @select="selected=$event" @customize="info=true"/>
+      <MenuScreen v-else-if="screen==='menu'" :selected="selected" @select="selected=$event" @customize="customize"/>
+      <BuilderScreen v-else :order="order" @update="order=$event" @back="openMenu" @continue="info=true"/>
     </Transition>
   </main>
   <dialog :open="info" class="info-panel">
