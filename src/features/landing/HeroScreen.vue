@@ -12,8 +12,9 @@ defineEmits<{ explore: [] }>()
   </section>
 </template>
 <style scoped>
-.hero { isolation: isolate; display:flex; align-items:center; min-height: max(540px, 35.2vw); padding: 108px var(--gutter) 58px; overflow:hidden; }
-.hero__art { position:absolute; inset:0; z-index:-1; background: url('/assets/hero.webp') center center / cover no-repeat; animation: hero-in 1.15s ease-out both; }
+.hero { isolation: isolate; display:flex; align-items:center; min-height: max(540px, 100svh); padding: 108px var(--gutter) 58px; overflow:hidden; }
+.hero__art { position:absolute; inset:0; z-index:-1; background: url('/assets/hero.webp') 42% center / cover no-repeat; animation: hero-in 1.15s ease-out both; }
+.hero__art::before {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#32102bb8 0%,#32102b56 29%,transparent 51%)}
 .hero__copy { position:relative; margin-top:-1.6%; max-width:42%; }
 .hero h1 { font-size:clamp(3.2rem, 5.2vw, 6.5rem); margin:0 0 2rem; white-space:nowrap; }
 @keyframes hero-in { from {opacity:.25; transform:scale(1.035)} to {opacity:1;transform:scale(1)} }
