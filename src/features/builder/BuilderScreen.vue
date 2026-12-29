@@ -334,4 +334,33 @@ onBeforeUnmount(()=>{
 .size-control .segmented{flex:1}
 @media(min-width:851px) and (max-height:700px){.builder{min-height:640px;height:max(640px,100svh);--pizza-limit:min(690px,calc(max(640px,100svh) - var(--builder-header) - var(--builder-bottom) - 165px))}.builder__copy h1{font-size:clamp(1.9rem,3vw,3rem)}.builder__copy h1.display--whole{font-size:clamp(1.9rem,3vw,3rem)}.builder__copy p{margin-bottom:8px}.half-selectors{margin-top:8px}.half-select img{height:40px}.size-control{margin:8px 0}.builder__copy .accent-line{margin-bottom:8px}}
 @media(max-width:850px){.builder .order-tabs{margin-top:0}.size-control{margin:10px 0}.builder__visual :deep(.pizza-preview){width:min(80%,clamp(190px,29svh,310px))}.subs__actions .action-button{font-size:1.04rem}}
+
+/* Compact configuration controls, independent of the substitutes panel. */
+.builder__copy .size-control {gap:14px;margin:20px 0; font-size:1.05rem}
+.builder__copy .size-control .segmented {flex:0 1 220px;min-width:0}
+.builder__copy .segmented {padding:2px;box-sizing:border-box}
+.builder__copy .segmented button {min-width:0;min-height:38px;padding:4px 6px;font-size:clamp(.95rem,1.1vw,1.1rem)}
+.builder__copy .size-control .segmented button {min-height:34px}
+.builder__copy > .segmented {max-width:340px}
+.builder__copy .half-selectors {margin-top:24px}
+.builder__copy .half-selectors p {font-size:.9rem;margin-bottom:16px}
+.builder__copy .half-select {gap:12px;margin-bottom:16px;padding-bottom:16px}
+.builder__copy .half-select:last-child {margin-bottom:0;padding-bottom:0;border-bottom:0}
+.builder__copy .half-select img {width:40px;height:52px}
+.builder__copy .half-select > span {gap:7px;font-size:1rem}
+.builder__copy .half-select select {min-height:44px;padding:8px 12px;font-size:1.1rem;background:#fff3e8;color:var(--plum);border:1px solid transparent;box-sizing:border-box}
+.builder__copy .half-select select.active {background:#d7f62718;color:var(--cream);border-color:var(--lime)}
+.builder__copy .half-select select option {background:#fff3e8;color:var(--plum)}
+.builder__copy .segmented button:focus:not(:focus-visible),.builder__copy select:focus:not(:focus-visible) {outline:none}
+@media(min-width:851px) and (max-height:700px) {
+  .builder__copy .size-control {margin:14px 0}
+  .builder__copy .half-selectors {margin-top:18px}
+  .builder__copy .half-select {margin-bottom:12px;padding-bottom:12px}
+}
+@media(max-width:850px) {
+  .builder__copy .size-control {margin:16px 0}
+  .builder__copy .segmented button,.builder__copy .size-control .segmented button {min-height:44px}
+  .builder__copy .half-selectors {margin-top:20px;gap:14px}
+  .builder__copy .half-select {margin:0;padding:0}
+}
 </style>
