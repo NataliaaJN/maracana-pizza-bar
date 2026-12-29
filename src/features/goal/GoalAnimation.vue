@@ -10,7 +10,7 @@ onBeforeUnmount(()=>clearTimeout(timeout))
   <section class="goal-animation screen" aria-label="Celebración de la jugada">
     <div class="goal-animation__pitch" aria-hidden="true">
       <div class="goal-net"></div>
-      <div class="goal-rod"><img :src="asset('player-lime')" alt=""/></div>
+      <div class="goal-rod"><img :src="asset('wood-caprese')" alt=""/></div>
       <div class="goal-ball"></div>
       <div class="goal-trail"></div>
       <div class="goal-flash"></div>

@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import ActionButton from '../../components/ActionButton.vue'
 import PizzaPreview from '../builder/PizzaPreview.vue'
-import { extras, getPizza } from '../pizza/catalog'
+import { extras } from '../pizza/catalog'
 import { selectedSide, sideLabel, type PizzaOrder } from '../builder/model'
-const props = defineProps<{ order:PizzaOrder }>()
-defineEmits<{ orderNow:[]; menu:[]; edit:[] }>()
-const extraSummary = computed(()=>extras.flatMap(extra=>{
-  const side=selectedSide(props.order,extra.id)
+import { pizzaName, type Cart } from '../builder/cart'
+defineProps<{ order:PizzaOrder; cart:Cart }>()
+defineEmits<{ orderNow:[]; menu:[]; edit:[id:number] }>()
+const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
+  const side=selectedSide(pizza,extra.id)
   return side ? [{name:extra.name,side:sideLabel[side]}] : []
-}))
+})
 </script>
 <template>
   <section class="goal screen" aria-labelledby="goal-title">
@@ -25,20 +25,19 @@ const extraSummary = computed(()=>extras.flatMap(extra=>{
       <div class="goal__copy">
         <h1 id="goal-title" class="display">¡Gol!</h1>
         <span class="goal__rays" aria-hidden="true"><i></i><i></i><i></i></span>
-        <p>Tu pizza está lista para pedir.</p>
+        <p>Tu pedido está listo para pedir.</p>
         <div class="goal__underline" aria-hidden="true"></div>
       </div>
-      <article class="ticket" aria-label="Resumen de tu pizza">
+      <article class="ticket" aria-label="Resumen de tu pedido">
         <div class="ticket__brand">MARACANÁ<small>PIZZA BAR</small></div>
         <h2>Tu jugada</h2>
-        <p class="ticket__mode">{{order.mode==='half'?'Mitad y mitad':'Pizza entera'}}</p>
-        <ul class="ticket__flavors">
-          <li><span v-if="order.mode==='half'">½ </span>{{getPizza(order.left).name}}</li>
-          <li v-if="order.mode==='half'">½ {{getPizza(order.right).name}}</li>
-        </ul>
-        <ul v-if="extraSummary.length" class="ticket__extras"><li v-for="extra in extraSummary" :key="extra.name+extra.side">Extra: {{extra.name}}<span v-if="order.mode==='half'"> · {{extra.side}}</span></li></ul>
-        <p v-else class="ticket__extras">Sin extras</p>
-        <button class="goal__edit" @click="$emit('edit')"><span aria-hidden="true">✎</span> Editar mi jugada</button>
+        <p class="ticket__mode">{{cart.items.length}} {{cart.items.length===1?'pizza':'pizzas'}}</p>
+        <div v-for="(item,index) in cart.items" :key="item.id" class="ticket__item">
+          <h3>{{index+1}}. {{pizzaName(item.pizza)}} · {{item.pizza.size}}</h3>
+          <ul v-if="extraSummary(item.pizza).length" class="ticket__extras"><li v-for="extra in extraSummary(item.pizza)" :key="extra.name">Extra: {{extra.name}}<span v-if="item.pizza.mode==='half'"> · {{extra.side}}</span></li></ul>
+          <p v-else class="ticket__extras">Sin extras</p>
+          <button class="goal__edit" :aria-label="'Editar pizza '+(index+1)" @click="$emit('edit',item.id)"><span aria-hidden="true">✎</span> Editar pizza</button>
+        </div>
       </article>
       <div class="goal__actions"><button class="goal__outline" @click="$emit('menu')">Volver a la carta</button><ActionButton variant="dark" @click="$emit('orderNow')">Pedir ahora</ActionButton></div>
     </div>
@@ -106,4 +105,5 @@ const extraSummary = computed(()=>extras.flatMap(extra=>{
   :global(.site-header.site-header--light nav button){padding:3px 0}
 }
 @media(max-width:430px){.goal__content{padding-inline:19px}.goal__actions{display:grid}.goal__actions{grid-template-columns:1fr}.goal__actions button{width:100%;justify-content:center}.goal__copy p{font-size:clamp(1.45rem,6vw,1.7rem)}}
+.ticket__item{border-top:1px dashed #7e556688;padding:10px 0}.ticket__item h3{margin:0;font:italic 700 clamp(1.1rem,1.7vw,1.6rem)/1.15 "Barlow Condensed",sans-serif}.ticket__item .goal__edit{border:0;padding:0}
 </style>

@@ -17,6 +17,8 @@ Rama de desarrollo: `develop`. Vue 3, Vite y TypeScript. Tipografías locales co
 - v0.4.0: celebración animada de gol y resumen dinámico de la jugada.
 - v0.5.0: refinamientos responsive, accesibilidad y comprobaciones; extras sin cantidades y carrusel móvil.
 
+- v0.6.0: carta y configurador unificados en `#carta`, pedido de varias pizzas con pestañas, tamaños S/M/L, duplicado, eliminación y resumen por pizza. El enlace anterior `#alineacion` redirige a la carta.
+
 ## Pruebas
 - `npm test`: reglas del configurador (Vitest).
 - `npx playwright install chromium`: instalar navegador para pruebas locales, una sola vez.

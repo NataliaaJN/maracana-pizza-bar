@@ -10,14 +10,17 @@ export interface Topping {
   side: ToppingSide
   position?: Placement
 }
+export type PizzaSize = 'S' | 'M' | 'L'
+export const pizzaSizes = ['S', 'M', 'L'] as const
 export interface PizzaOrder {
+  size: PizzaSize
   mode: 'whole' | 'half'
   left: PizzaId
   right: PizzaId
   toppings: Topping[]
 }
 export const newOrder = (pizza: PizzaId): PizzaOrder => ({
-  mode: 'whole', left: pizza, right: pizza === 'carbonara' ? 'caprese' : 'carbonara', toppings: [],
+  size: 'M', mode: 'whole', left: pizza, right: pizza === 'carbonara' ? 'caprese' : 'carbonara', toppings: [],
 })
 
 function targetSides(order: PizzaOrder, side: Side): ToppingSide[] {

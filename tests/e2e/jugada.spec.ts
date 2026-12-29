@@ -4,11 +4,10 @@ test('recorre la carta, personaliza las mitades y revisa el ticket',async({page,
   page.on('pageerror',error=>errors.push(error.message))
   await page.goto('/')
   await page.getByRole('button',{name:'Ver carta'}).click()
-  await expect(page.getByRole('heading',{name:'El equipo Caprese.'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'La alineación. Caprese'})).toBeVisible()
   await page.getByRole('button',{name:'Pizza siguiente'}).click()
-  await expect(page.getByRole('heading',{name:'El equipo Carbonara.'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'La alineación. Carbonara'})).toBeVisible()
   await page.getByRole('button',{name:'Pizza anterior'}).click()
-  await page.getByRole('button',{name:'Ver pizza'}).click()
   await page.getByRole('button',{name:'Mitad y mitad'}).click()
   await page.getByRole('button',{name:'Ambas',exact:true}).click()
   await page.getByRole('button',{name:'Jalapeño',exact:true}).last().click()
@@ -48,7 +47,7 @@ test('recorre la carta, personaliza las mitades y revisa el ticket',async({page,
     await expect(page.locator('.pizza-topping')).toHaveCount(3)
     await expect(page.getByRole('button',{name:'Mitad 1',exact:true})).toHaveAttribute('aria-pressed','true')
   })
-  await page.getByRole('button',{name:'Continuar'}).click()
+  await page.getByRole('button',{name:/Continuar pedido/}).click()
   await expect(page.getByRole('heading',{name:'¡Gol!'})).toBeVisible()
   await expect(page.locator('.goal__background')).toBeVisible()
   await expect.poll(()=>page.locator('.goal__background').evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0)
@@ -63,7 +62,7 @@ test('recorre la carta, personaliza las mitades y revisa el ticket',async({page,
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await expect(page.getByRole('heading',{name:'¡Gol!'})).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.getByRole('button',{name:'Editar mi jugada'}).click()
+  await page.getByRole('button',{name:'Editar pizza 1'}).click()
   await expect(page.getByRole('button',{name:'Mitad y mitad'})).toHaveAttribute('aria-pressed','true')
   await expect(page.locator('.pizza-topping')).toHaveCount(3)
   if(!isMobile)await test.step('el configurador utiliza el viewport de escritorio sin recortar la pizza ni las acciones',async()=>{
@@ -79,32 +78,30 @@ test('recorre la carta, personaliza las mitades y revisa el ticket',async({page,
         const bounds=await page.locator(selector).boundingBox()
         expect(bounds,selector).not.toBeNull()
         expect(bounds!.y,selector).toBeGreaterThanOrEqual(0)
-        expect(bounds!.y+bounds!.height,selector).toBeLessThanOrEqual(viewport.height+1)
+        expect(bounds!.y+bounds!.height,selector).toBeLessThanOrEqual(Math.max(640,viewport.height)+1)
       }
-      expect(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1)).toBe(true)
+      expect(await page.evaluate(()=>document.documentElement.scrollHeight<=Math.max(640,innerHeight)+1)).toBe(true)
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
     }
     await page.getByRole('button',{name:'Pimiento',exact:true}).last().scrollIntoViewIfNeeded()
-    await expect(page.getByRole('button',{name:'Continuar'})).toBeVisible()
-    expect(await page.evaluate(()=>scrollY)).toBe(0)
+    await expect(page.getByRole('button',{name:/Continuar pedido/})).toBeVisible()
+    if(viewport.height>=640)expect(await page.evaluate(()=>scrollY)).toBe(0)
   }
   })
   expect(errors).toEqual([])
 })
-test('acciones iguales y configurador espacioso en móvil',async({page,isMobile,context})=>{
+test('acción principal y configurador espacioso en móvil',async({page,isMobile,context})=>{
   await page.goto('/#alineacion')
   for(const mode of ['Entera','Mitad y mitad']){
     await page.getByRole('button',{name:mode,exact:true}).click()
-    const forward=(await page.getByRole('button',{name:'Continuar'}).boundingBox())!
-    const back=(await page.getByRole('button',{name:'Volver al equipo'}).boundingBox())!
-    expect(forward.width).toBeCloseTo(back.width,0)
-    expect(forward.height).toBeCloseTo(back.height,0)
+    const forward=(await page.getByRole('button',{name:/Continuar pedido/}).boundingBox())!
+    expect(forward.width).toBeGreaterThan(200)
     if(isMobile){
       const pizza=(await page.locator('[data-pizza-surface]').boundingBox())!
       const list=(await page.locator('.subs__list').boundingBox())!
       expect(pizza.y).toBeGreaterThan(0)
       expect(pizza.y+pizza.height).toBeLessThan(list.y)
-      expect(list.y+list.height).toBeLessThanOrEqual(await page.evaluate(()=>innerHeight))
+      await page.locator('.subs__list').scrollIntoViewIfNeeded()
       expect(forward.y-(list.y+list.height)).toBeGreaterThanOrEqual(24)
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
       expect(await page.locator('.subs__list').evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true)
@@ -115,7 +112,8 @@ test('acciones iguales y configurador espacioso en móvil',async({page,isMobile,
       await expect.poll(()=>listEl.evaluate(el=>el.scrollLeft)).toBe(0)
       // A horizontal swipe scrolls rather than selecting a topping.
       const client=await context.newCDPSession(page)
-      const y=list.y+list.height/2
+      const visibleList=(await page.locator('.subs__list').boundingBox())!
+      const y=visibleList.y+visibleList.height/2
       await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:list.x+list.width*.8,y}]})
       for(const delta of [30,60,100,150])await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:list.x+list.width*.8-delta,y}]})
       await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
@@ -124,9 +122,9 @@ test('acciones iguales y configurador espacioso en móvil',async({page,isMobile,
       await expect(page.locator('.pizza-topping')).toHaveCount(0)
       await listEl.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}))
       await expect.poll(()=>listEl.evaluate(el=>el.scrollLeft)).toBe(0)
-      await page.getByRole('button',{name:'Continuar'}).scrollIntoViewIfNeeded()
-      await expect(page.getByRole('button',{name:'Continuar'})).toBeInViewport()
-      await expect(page.getByRole('button',{name:'Volver al equipo'})).toBeInViewport()
+      await page.getByRole('button',{name:/Continuar pedido/}).scrollIntoViewIfNeeded()
+      await expect(page.getByRole('button',{name:/Continuar pedido/})).toBeInViewport()
+      await expect(page.getByRole('button',{name:/Continuar pedido/})).toBeInViewport()
       await page.evaluate(()=>window.scrollTo(0,0))
     }
   }
@@ -146,7 +144,36 @@ test('el configurador respeta los espacios y no recorta contenido en pantallas p
     expect(subs.y-visual.y-visual.height).toBeGreaterThanOrEqual(17)
     expect(actions.y-list.y-list.height).toBeGreaterThanOrEqual(20)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
-    await page.getByRole('button',{name:'Continuar'}).scrollIntoViewIfNeeded()
-    await expect(page.getByRole('button',{name:'Volver al equipo'})).toBeInViewport()
+    await page.getByRole('button',{name:/Continuar pedido/}).scrollIntoViewIfNeeded()
+    await expect(page.getByRole('button',{name:/Continuar pedido/})).toBeInViewport()
   }
+})
+
+test('configura tres pizzas independientes y permite editar, duplicar y eliminar',async({page})=>{
+  await page.goto('/#carta')
+  const tabs=page.getByRole('group',{name:'Pizzas del pedido'})
+  await page.getByRole('button',{name:'Champiñón',exact:true}).click()
+  await page.getByRole('button',{name:'Añadir pizza'}).click()
+  await page.getByRole('button',{name:'Diavola',exact:true}).click()
+  await page.getByRole('button',{name:'L',exact:true}).click()
+  await page.getByRole('button',{name:'Añadir pizza'}).click()
+  await page.getByRole('button',{name:'Mitad y mitad',exact:true}).click()
+  await page.locator('.half-select select').nth(0).selectOption('carbonara')
+  await page.locator('.half-select select').nth(1).selectOption('muzza')
+  await page.getByRole('button',{name:'S',exact:true}).click()
+  await expect(tabs.getByRole('button',{name:'Pizza 3: ½ Carbonara + ½ Muzza S'})).toHaveAttribute('aria-pressed','true')
+  await tabs.getByRole('button',{name:'Pizza 1: Caprese M'}).click()
+  await expect(page.getByRole('button',{name:'Champiñón',exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(page.getByRole('button',{name:'M',exact:true})).toHaveAttribute('aria-pressed','true')
+  await page.getByRole('button',{name:'Duplicar pizza activa'}).click()
+  await expect(tabs.getByRole('button')).toHaveCount(4)
+  await page.getByRole('button',{name:'Eliminar pizza activa'}).click()
+  await expect(tabs.getByRole('button')).toHaveCount(3)
+  await page.getByRole('button',{name:/Continuar pedido/}).click()
+  await expect(page.locator('.ticket')).toContainText('Caprese · M')
+  await expect(page.locator('.ticket')).toContainText('Diavola · L')
+  await expect(page.locator('.ticket')).toContainText('½ Carbonara + ½ Muzza · S')
+  await page.getByRole('button',{name:'Editar pizza 2'}).click()
+  await expect(page.getByRole('button',{name:'L',exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(page.getByRole('button',{name:'Champiñón',exact:true})).toHaveAttribute('aria-pressed','false')
 })

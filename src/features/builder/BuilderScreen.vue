@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ActionButton from '../../components/ActionButton.vue'
 import { asset, extras, getPizza, pizzas, type ExtraId, type PizzaId } from '../pizza/catalog'
 import PizzaPreview from './PizzaPreview.vue'
-import { addExtra, selectionState, toggleExtra, setMode, sideAt, validPoint, type PizzaOrder, type Side } from './model'
-const props = defineProps<{ order: PizzaOrder }>()
-const emit = defineEmits<{ update:[order:PizzaOrder]; back:[]; continue:[] }>()
+import OrderTabs from './OrderTabs.vue'
+import FlavorSelector from './FlavorSelector.vue'
+import type { Cart } from './cart'
+import { addExtra, selectionState, toggleExtra, setMode, sideAt, validPoint, pizzaSizes, type PizzaOrder, type Side } from './model'
+const props = defineProps<{ order: PizzaOrder; cart: Cart }>()
+const emit = defineEmits<{ update:[order:PizzaOrder]; continue:[]; select:[id:number]; add:[]; duplicate:[]; remove:[id:number] }>()
 const side = ref<Side>(props.order.mode==='whole' ? 'whole':'left')
+watch(()=>props.cart.activeId,()=>{ side.value=props.order.mode==='whole'?'whole':'left'; drag.value=null; mobileDrop.value=false })
 const pizza = computed(()=>getPizza(props.order.left))
 const split = computed(()=>props.order.mode==='half')
 const liveMessage = ref('')
@@ -35,6 +39,7 @@ const switchMode = (mode: PizzaOrder['mode']) => {
   side.value = mode==='half' ? 'left' : 'whole'
   emit('update',setMode(props.order,mode))
 }
+const chooseFlavor = (id:PizzaId) => emit('update', {...props.order,left:id})
 const choose = (which:'left'|'right',event:Event) => emit('update',{...props.order,[which]:(event.target as HTMLSelectElement).value as PizzaId})
 function toggle(id:ExtraId) {
   const next=toggleExtra(props.order,id,side.value)
@@ -88,19 +93,22 @@ onBeforeUnmount(()=>{
 </script>
 <template>
   <section class="builder screen" :class="{'builder--split':split}" aria-labelledby="builder-title">
+    <OrderTabs :cart="cart" @select="emit('select',$event)" @add="emit('add')" @duplicate="emit('duplicate')" @remove="emit('remove',$event)"/>
     <div class="builder__copy">
       <h1 id="builder-title" class="display display--whole" v-if="!split">La alineación.<br/><em>{{pizza.name}}</em></h1>
       <h1 id="builder-title" class="display" v-else>Mitad y<br/><em>mitad.</em></h1>
       <div class="accent-line"></div>
       <p v-if="!split">{{pizza.ingredients.join(', ')}}.</p>
+      <div class="size-control"><span>Tamaño</span><div class="segmented" role="group" aria-label="Tamaño de pizza"><button v-for="size in pizzaSizes" :key="size" :aria-pressed="order.size===size" :class="{active:order.size===size}" @click="emit('update',{...order,size})">{{size}}</button></div></div>
       <div class="segmented" role="group" aria-label="Formato de pizza">
         <button :aria-pressed="!split" :class="{active:!split}" @click="switchMode('whole')">Entera</button>
         <button :aria-pressed="split" :class="{active:split}" @click="switchMode('half')">Mitad y mitad</button>
       </div>
+      <FlavorSelector v-if="!split" :selected="order.left" @select="chooseFlavor"/>
       <div v-if="split" class="half-selectors">
         <p>Elige un sabor para cada mitad.</p>
         <label v-for="(which,i) in (['left','right'] as const)" :key="which" class="half-select">
-          <img :src="asset(side===which?'player-lime':'player-cream')" alt=""/>
+          <img :src="asset('wood-'+order[which])" alt=""/>
           <span><span>Mitad {{i+1}}</span><select :class="{active:side===which}" :value="order[which]" @focus="side=which" @change="choose(which,$event)"><option v-for="item in pizzas" :key="item.id" :value="item.id">{{item.name}}</option></select></span>
         </label>
       </div>
@@ -136,7 +144,7 @@ onBeforeUnmount(()=>{
           <span v-if="states[extra.id]==='partial'" class="extra-card__partial">{{selectionState(order,extra.id,'left')==='selected'?'Mitad 1':'Mitad 2'}}</span>
         </button>
       </div>
-      <div class="subs__actions"><ActionButton @click="$emit('continue')">Continuar</ActionButton><ActionButton variant="outline" :arrow="false" @click="$emit('back')">Volver al equipo</ActionButton></div>
+      <div class="subs__actions"><ActionButton @click="$emit('continue')">Continuar pedido ({{cart.items.length}})</ActionButton></div>
     </aside>
     <Teleport to="body"><div v-if="drag?.active && mobileDrop" ref="mobileDropHost" class="mobile-drop-target" aria-hidden="true"><span>Suelta aquí</span><PizzaPreview :order="order" compact/></div></Teleport>
     <Teleport to="body"><div v-if="drag?.active" class="drag-ghost" :style="{left:drag.x+'px',top:drag.y+'px'}" aria-hidden="true"><img :src="asset(drag.id)" alt=""/></div></Teleport>
@@ -147,7 +155,7 @@ onBeforeUnmount(()=>{
 .builder {
   --builder-header: clamp(88px, 12svh, 116px);
   --builder-bottom: clamp(18px, 3svh, 32px);
-  --pizza-limit: min(690px, calc(100svh - var(--builder-header) - var(--builder-bottom) - 116px));
+  --pizza-limit: min(690px, calc(100svh - var(--builder-header) - var(--builder-bottom) - 185px));
   min-height: 100svh;
   display: grid;
   grid-template-columns: minmax(0, .86fr) minmax(0, 1.65fr) minmax(0, 1fr);
@@ -223,7 +231,7 @@ onBeforeUnmount(()=>{
 .mobile-drop-target span {display:block;color:var(--lime);font-weight:700;font-size:.8rem;margin-bottom:4px}
 .drag-ghost img {width:100%;height:100%;object-fit:contain}
 @media(min-width:851px) {
-  .builder {height:100svh;min-height:560px;grid-template-rows:minmax(0,1fr)}
+  .builder {height:100svh;min-height:560px;grid-template-rows:auto minmax(0,1fr);row-gap:clamp(10px,2svh,20px)}
 }
 @media(max-width:1150px) and (min-width:851px) {
   .builder {gap:16px;padding-inline:24px;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr)}
@@ -231,7 +239,7 @@ onBeforeUnmount(()=>{
   .builder__visual {padding-inline:9px}
 }
 @media(min-width:851px) and (max-height:700px) {
-  .builder {--builder-header:82px;--builder-bottom:16px;--pizza-limit:min(690px,calc(max(560px,100svh) - var(--builder-header) - var(--builder-bottom) - 100px))}
+  .builder {--builder-header:82px;--builder-bottom:16px;--pizza-limit:min(690px,calc(max(560px,100svh) - var(--builder-header) - var(--builder-bottom) - 165px))}
   .builder__copy h1 {font-size:clamp(2.55rem,4vw,4rem);margin-bottom:10px}
   .builder__copy h1.display--whole {font-size:clamp(2rem,3vw,3.3rem)}
   .subs h2 {font-size:clamp(2.3rem,3.3vw,3.5rem);margin-bottom:8px}
@@ -245,7 +253,7 @@ onBeforeUnmount(()=>{
     height:auto;
     min-height:100svh;
     grid-template-columns:minmax(0,1fr);
-    grid-template-rows:auto auto auto;
+    grid-template-rows:auto auto auto auto;
     align-content:start;
     padding:82px max(var(--mobile-gutter),calc((100% - 620px)/2)) max(24px,env(safe-area-inset-bottom));
     gap:clamp(18px,2.4svh,26px);
@@ -310,7 +318,7 @@ onBeforeUnmount(()=>{
   .extra-card__name {font-size:1.12rem;line-height:1.05;text-align:center}
   .extra-card__indicator {width:25px;height:25px;top:7px;right:7px}
   .subs__actions {
-    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-columns:1fr;
     margin-top:12px;
     padding-top:16px;
     border-top:1px solid #d5f62730;
@@ -321,4 +329,9 @@ onBeforeUnmount(()=>{
 @media(min-width:560px) and (max-width:850px) {
   .builder__visual :deep(.pizza-preview) {width:min(65%,clamp(220px,32svh,340px))}
 }
+
+.size-control{display:flex;align-items:center;gap:12px;margin:12px 0;font:italic 700 clamp(1.05rem,1.3vw,1.3rem)/1 'Barlow Condensed',sans-serif}
+.size-control .segmented{flex:1}
+@media(min-width:851px) and (max-height:700px){.builder{min-height:640px;height:max(640px,100svh);--pizza-limit:min(690px,calc(max(640px,100svh) - var(--builder-header) - var(--builder-bottom) - 165px))}.builder__copy h1{font-size:clamp(1.9rem,3vw,3rem)}.builder__copy h1.display--whole{font-size:clamp(1.9rem,3vw,3rem)}.builder__copy p{margin-bottom:8px}.half-selectors{margin-top:8px}.half-select img{height:40px}.size-control{margin:8px 0}.builder__copy .accent-line{margin-bottom:8px}}
+@media(max-width:850px){.builder .order-tabs{margin-top:0}.size-control{margin:10px 0}.builder__visual :deep(.pizza-preview){width:min(80%,clamp(190px,29svh,310px))}.subs__actions .action-button{font-size:1.04rem}}
 </style>
