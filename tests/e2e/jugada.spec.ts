@@ -260,3 +260,67 @@ test('una selección reparte una porción completa y la retira sin duplicar extr
   await expect(page.locator('.ticket li').filter({hasText:'Champiñón'})).toHaveCount(1)
   await expect(page.locator('.goal__pizza .pizza-topping[data-extra-id="mushroom"]')).toHaveCount(10)
 })
+
+test('la confirmación cabe en el viewport y sólo el ticket desplaza pedidos largos',async({page,isMobile})=>{
+  test.setTimeout(60_000)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  const viewports=isMobile
+    ? [{width:375,height:667},{width:393,height:852},{width:768,height:1024}]
+    : [{width:1900,height:866},{width:1440,height:900},{width:1280,height:720},{width:1024,height:600},{width:2560,height:800}]
+  const assertFits=async()=>{
+    await expect(page.getByRole('heading',{name:'¡Gol!'})).toBeVisible()
+    await page.evaluate(()=>document.fonts.ready)
+    const result=await page.evaluate(()=>{
+      const bounds=(selector:string)=>{
+        const rect=document.querySelector(selector)!.getBoundingClientRect()
+        return {top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right}
+      }
+      return {
+        width:innerWidth,height:innerHeight,
+        scrollHeight:document.documentElement.scrollHeight,
+        scrollWidth:document.documentElement.scrollWidth,
+        header:bounds('.site-header nav'),
+        heading:bounds('.goal__copy'),
+        pizza:bounds('.goal__pizza-angle'),
+        ticket:bounds('.ticket'),
+        actions:bounds('.goal__actions'),
+        editListHeight:document.querySelector('.ticket__items')!.clientHeight,
+      }
+    })
+    expect(result.scrollHeight).toBeLessThanOrEqual(result.height+1)
+    expect(result.scrollWidth).toBeLessThanOrEqual(result.width+1)
+    expect(result.heading.top).toBeGreaterThanOrEqual(result.header.bottom-2)
+    expect(result.ticket.top).toBeGreaterThanOrEqual(result.heading.bottom)
+    expect(result.ticket.bottom).toBeLessThanOrEqual(result.actions.top)
+    expect(result.actions.bottom).toBeLessThanOrEqual(result.height)
+    expect(result.pizza.top).toBeGreaterThanOrEqual(0)
+    expect(result.pizza.bottom).toBeLessThanOrEqual(result.height)
+    expect(result.editListHeight).toBeGreaterThan(32)
+    await expect(page.getByRole('button',{name:'Volver a la carta'})).toBeInViewport({ratio:1})
+    await expect(page.getByRole('button',{name:'Pedir ahora'})).toBeInViewport({ratio:1})
+  }
+
+  await page.goto('/#gol')
+  for(const viewport of viewports){
+    await page.setViewportSize(viewport)
+    await assertFits()
+  }
+
+  await page.getByRole('button',{name:'Volver a la carta'}).click()
+  await page.getByRole('button',{name:'Champiñón',exact:true}).click()
+  for(let i=0;i<5;i++)await page.getByRole('button',{name:'Duplicar pizza activa'}).click()
+  await page.getByRole('button',{name:/Continuar pedido/}).click()
+  await expect(page.locator('.ticket__item')).toHaveCount(6)
+  for(const viewport of viewports){
+    await page.setViewportSize(viewport)
+    await assertFits()
+  }
+  const list=page.locator('.ticket__items')
+  expect(await list.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true)
+  await page.getByRole('button',{name:'Editar pizza 6'}).scrollIntoViewIfNeeded()
+  await expect(page.getByRole('button',{name:'Editar pizza 6'})).toBeInViewport()
+  await expect(page.getByRole('button',{name:'Pedir ahora'})).toBeInViewport({ratio:1})
+  expect(await page.evaluate(()=>scrollY)).toBe(0)
+  await page.getByRole('button',{name:'Editar pizza 6'}).click()
+  await expect(page.getByRole('group',{name:'Pizzas del pedido'}).getByRole('button',{name:/Pizza 6:/})).toHaveAttribute('aria-pressed','true')
+})
