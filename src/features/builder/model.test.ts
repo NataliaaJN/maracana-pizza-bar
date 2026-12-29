@@ -1,4 +1,5 @@
 import {describe,expect,it} from 'vitest'
+import {extras} from '../pizza/catalog'
 import {addExtra,newOrder,removeExtra,selectedSide,selectionState,setMode,sideAt,toggleExtra,toppingPositions,validPoint} from './model'
 
 describe('configurador de pizzas',()=>{
@@ -48,6 +49,37 @@ describe('configurador de pizzas',()=>{
     expect(addExtra(order,'olive','whole',{x:0,y:0})).toBe(order)
     expect(addExtra(order,'olive','whole',{x:50,y:50}).toppings).toHaveLength(1)
     expect(sideAt(20)).toBe('left');expect(sideAt(80)).toBe('right')
+  })
+  it('reparte cada porción en varias piezas estables sin invadir el borde ni la otra mitad',()=>{
+    for (const extra of extras) {
+      const whole=addExtra(newOrder('caprese'),extra.id,'whole')
+      const half=addExtra(setMode(newOrder('caprese'),'half'),extra.id,'both')
+      const all=toppingPositions(whole.toppings[0]!)
+      expect(all.length).toBeGreaterThanOrEqual(8)
+      expect(whole.toppings).toHaveLength(1)
+      expect(all).toEqual(toppingPositions(whole.toppings[0]!))
+      expect(new Set(all.map(p=>`${p.x},${p.y}`)).size).toBe(all.length)
+      expect(new Set(all.map(p=>p.rotation)).size).toBe(all.length)
+      for (const [index,topping] of half.toppings.entries()) {
+        const pieces=toppingPositions(topping)
+        expect(pieces).toHaveLength(all.length/2)
+        for (const p of pieces) {
+          expect(Math.hypot(p.x-50,p.y-50)+p.size*Math.SQRT1_2).toBeLessThanOrEqual(43)
+          expect((p.x-50)*(index===0?-1:1)).toBeGreaterThanOrEqual(p.size*Math.SQRT1_2)
+        }
+      }
+      for (const p of all) expect(Math.hypot(p.x-50,p.y-50)+p.size*Math.SQRT1_2).toBeLessThanOrEqual(43)
+      const other=extra.id==='olive'?'bacon':'olive'
+      const withExtra=addExtra(whole,other,'whole')
+      expect(toppingPositions(withExtra.toppings[0]!)).toEqual(all)
+    }
+  })
+  it('distribuye una porción completa aun si se arrastra cerca del borde',()=>{
+    const order=addExtra(setMode(newOrder('caprese'),'half'),'mushroom','right',{x:95,y:50})
+    expect(order.toppings).toHaveLength(1)
+    const pieces=toppingPositions(order.toppings[0]!)
+    expect(pieces.length).toBeGreaterThan(1)
+    expect(pieces.every(p=>p.x-p.size*Math.SQRT1_2>=50)).toBe(true)
   })
   it('convierte extras entre entera y mitades sin duplicados',()=>{
     let order=addExtra(newOrder('caprese'),'mozzarella','whole')

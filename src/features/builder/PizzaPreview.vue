@@ -1,22 +1,36 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { asset, getPizza } from '../pizza/catalog'
+import { computed, ref } from 'vue'
+import { asset, getPizza, type ExtraId } from '../pizza/catalog'
 import { toppingPositions, type PizzaOrder, type Side } from './model'
-const props = withDefaults(defineProps<{ order: PizzaOrder; activeSide?: Side; showLabels?: boolean; dropActive?: boolean; compact?: boolean }>(), { activeSide:'whole', showLabels:false, dropActive:false, compact:false })
+const props = withDefaults(defineProps<{ order: PizzaOrder; activeSide?: Side; showLabels?: boolean; dropActive?: boolean; compact?: boolean; animationOrigin?: { id: ExtraId; x: number; y: number } | null }>(), { activeSide:'whole', showLabels:false, dropActive:false, compact:false })
 const emit = defineEmits<{ selectSide:[side:Side] }>()
 const split = computed(()=>props.order.mode==='half')
-const toppings = computed(()=>props.order.toppings.flatMap(t=>toppingPositions(t).map((position,index)=>({ ...t,...position, renderId:`${t.key}-${index}` }))))
+const surface = ref<HTMLElement|null>(null)
+const toppings = computed(()=>props.order.toppings.flatMap(t=>toppingPositions(t).map((position,index)=>({
+  ...t,...position, delay:index * 18, renderId:`${t.id}-${t.side}-${index}`,
+}))))
+function prepareEntry(element: Element) {
+  const el = element as HTMLElement
+  const origin = props.animationOrigin
+  const bounds = surface.value?.getBoundingClientRect()
+  if (!origin || !bounds || el.dataset.extraId !== origin.id || props.compact ||
+      bounds.bottom < 0 || bounds.top > window.innerHeight) return
+  const x = bounds.left + parseFloat(el.style.left) / 100 * bounds.width
+  const y = bounds.top + parseFloat(el.style.top) / 100 * bounds.height
+  el.style.setProperty('--entry-x', `${origin.x - x}px`)
+  el.style.setProperty('--entry-y', `${origin.y - y}px`)
+}
 </script>
 <template>
   <div class="pizza-preview" :class="{ 'pizza-preview--compact':compact, 'pizza-preview--drag':dropActive }">
     <div v-if="!compact" class="pitch-circle" aria-hidden="true"></div>
-    <div class="pizza-surface" data-pizza-surface :class="{ split }">
+    <div ref="surface" class="pizza-surface" data-pizza-surface :class="{ split }">
       <img class="pizza-base" :class="{'pizza-base--left':split}" :src="asset(order.left)" :alt="split ? 'Mitad ' + getPizza(order.left).name : 'Pizza ' + getPizza(order.left).name"/>
       <img v-if="split" class="pizza-base pizza-base--right" :src="asset(order.right)" :alt="'Mitad ' + getPizza(order.right).name"/>
       <div v-if="split && !compact" class="half-highlight" :class="'half-highlight--'+activeSide" aria-hidden="true"></div>
       <span v-if="split" class="pizza-seam" aria-hidden="true"></span>
-      <TransitionGroup name="topping">
-        <img v-for="item in toppings" :key="item.renderId" class="pizza-topping" :src="asset(item.id)" :style="{left:item.x+'%',top:item.y+'%', '--rotation':((item.key%5)*20-40)+'deg'}" alt=""/>
+      <TransitionGroup name="topping" @before-enter="prepareEntry">
+        <img v-for="item in toppings" :key="item.renderId" class="pizza-topping" :data-extra-id="item.id" :data-topping-side="item.side" :src="asset(item.id)" :style="{left:item.x+'%',top:item.y+'%', '--piece-size':item.size+'%', '--rotation':item.rotation+'deg', '--entry-delay':item.delay+'ms'}" alt=""/>
       </TransitionGroup>
       <template v-if="split && !compact">
         <button class="pizza-half-target pizza-half-target--left" :aria-pressed="activeSide==='left'" aria-label="Editar mitad 1" @click="emit('selectSide','left')"></button>
@@ -44,8 +58,17 @@ const toppings = computed(()=>props.order.toppings.flatMap(t=>toppingPositions(t
 .half-highlight{position:absolute;inset:-1.6%;border:5px solid var(--lime);border-radius:50%;pointer-events:none;filter:drop-shadow(0 0 8px #d7f627)}
 .half-highlight--left{clip-path:inset(0 50% 0 0)}.half-highlight--right{clip-path:inset(0 0 0 50%)}
 .half-highlight--whole{display:none}
-.pizza-topping{position:absolute;width:18%;height:18%;object-fit:contain;transform:translate(-50%,-50%) rotate(var(--rotation));filter:drop-shadow(0 3px 2px #3b190e80);pointer-events:none}
-.topping-enter-from{opacity:0;transform:translate(-50%,-75%) scale(1.7) rotate(var(--rotation))}.topping-enter-active,.topping-leave-active{transition:transform .28s,opacity .28s}.topping-leave-to{opacity:0;transform:translate(-50%,-50%) scale(.4)}
+.pizza-topping{position:absolute;width:var(--piece-size);height:var(--piece-size);object-fit:contain;transform:translate(-50%,-50%) rotate(var(--rotation));filter:drop-shadow(0 1.5px 1.5px #3b190e77);pointer-events:none}
+.topping-enter-active{animation:topping-scatter .48s cubic-bezier(.15,.7,.25,1) var(--entry-delay) both}
+@keyframes topping-scatter{
+  0%{opacity:0;transform:translate(calc(-50% + var(--entry-x,0px)),calc(-50% + var(--entry-y,-24px))) rotate(calc(var(--rotation) - 65deg)) scale(.35)}
+  15%{opacity:1}
+  82%{opacity:1;transform:translate(-50%,-50%) rotate(var(--rotation)) scale(1.08)}
+  100%{opacity:1;transform:translate(-50%,-50%) rotate(var(--rotation)) scale(1)}
+}
+.topping-leave-active{transition:opacity .2s,transform .2s}
+.topping-leave-to{opacity:0;transform:translate(-50%,-50%) rotate(var(--rotation)) scale(.25)}
+@media(prefers-reduced-motion:reduce){.topping-enter-active{animation:none}.topping-leave-active{transition:none}}
 .pizza-half-target{position:absolute;top:0;bottom:0;width:50%;z-index:5;border-radius:100% 0 0 100%/50% 0 0 50%}.pizza-half-target--left{left:0}.pizza-half-target--right{right:0;border-radius:0 100% 100% 0/0 50% 50% 0}
 .half-labels{display:flex;justify-content:space-around;position:absolute;bottom:-10%;width:100%;gap:15px}.half-labels button{border:1.5px solid var(--cream);padding:.25em 1.15em;border-radius:100px;font:italic 700 clamp(1rem,1.8vw,1.65rem)/1.1 'Barlow Condensed',sans-serif}.half-labels .active{color:var(--lime);border-color:var(--lime)}
 .annotations{position:absolute;inset:0;pointer-events:none;font:400 clamp(1.15rem,2.4vw,2.2rem)/1.05 'Caveat',sans-serif;color:var(--cream)}

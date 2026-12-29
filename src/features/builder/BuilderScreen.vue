@@ -11,10 +11,11 @@ import { addExtra, selectionState, toggleExtra, setMode, sideAt, validPoint, piz
 const props = defineProps<{ order: PizzaOrder; cart: Cart }>()
 const emit = defineEmits<{ update:[order:PizzaOrder]; continue:[]; select:[id:number]; add:[]; duplicate:[]; remove:[id:number] }>()
 const side = ref<Side>(props.order.mode==='whole' ? 'whole':'left')
-watch(()=>props.cart.activeId,()=>{ side.value=props.order.mode==='whole'?'whole':'left'; drag.value=null; mobileDrop.value=false })
+watch(()=>props.cart.activeId,()=>{ side.value=props.order.mode==='whole'?'whole':'left'; drag.value=null; mobileDrop.value=false; animationOrigin.value=null })
 const pizza = computed(()=>getPizza(props.order.left))
 const split = computed(()=>props.order.mode==='half')
 const liveMessage = ref('')
+const animationOrigin = ref<{id:ExtraId,x:number,y:number}|null>(null)
 const drag = ref<{id:ExtraId,x:number,y:number,startX:number,startY:number,pointerId:number,active:boolean}|null>(null)
 const previewHost = ref<HTMLElement|null>(null)
 const mobileDropHost = ref<HTMLElement|null>(null)
@@ -37,12 +38,16 @@ const suppressClick=ref(false)
 let clickTimer: ReturnType<typeof setTimeout>|undefined
 const switchMode = (mode: PizzaOrder['mode']) => {
   if(mode===props.order.mode)return
+  animationOrigin.value=null
   side.value = mode==='half' ? 'left' : 'whole'
   emit('update',setMode(props.order,mode))
 }
 const chooseFlavor = (id:PizzaId) => emit('update', {...props.order,left:id})
 const choose = (which:'left'|'right',id:PizzaId) => emit('update',{...props.order,[which]:id})
-function toggle(id:ExtraId) {
+function toggle(id:ExtraId, event:MouseEvent) {
+  const image=(event.currentTarget as HTMLElement).querySelector('img')
+  const bounds=image?.getBoundingClientRect()
+  animationOrigin.value=bounds ? {id,x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2} : null
   const next=toggleExtra(props.order,id,side.value)
   emit('update',next)
   liveMessage.value=extras.find(e=>e.id===id)!.name+(selectionState(next,id,side.value)==='selected'?' añadido':' retirado')
@@ -76,10 +81,10 @@ function pointerFinish(event:PointerEvent) {
   const target=split.value ? sideAt(position.x) : 'whole'
   side.value=target
   const next=addExtra(props.order,state.id,target,position)
-  if(next!==props.order){emit('update',next);liveMessage.value=extras.find(e=>e.id===state.id)!.name+' añadido'}
+  if(next!==props.order){animationOrigin.value={id:state.id,x:event.clientX,y:event.clientY};emit('update',next);liveMessage.value=extras.find(e=>e.id===state.id)!.name+' añadido'}
 }
 function pointerCancel(){drag.value=null;mobileDrop.value=false}
-function handleClick(id:ExtraId){if(!suppressClick.value)toggle(id)}
+function handleClick(id:ExtraId,event:MouseEvent){if(!suppressClick.value)toggle(id,event)}
 onMounted(()=>{
   updateCarousel()
   if(carousel.value){
@@ -124,7 +129,7 @@ onBeforeUnmount(()=>{
     <div class="builder__visual" ref="previewHost">
       <div class="builder__pitch" aria-hidden="true"><span></span><i></i></div>
       <span v-if="split" class="editing-label">{{side==='both'?'Editando ambas mitades':side==='left'?'Editando mitad 1':'Editando mitad 2'}}</span>
-      <PizzaPreview :order="order" :active-side="side" :show-labels="!drag?.active" :drop-active="drag?.active" @select-side="side=$event"/>
+      <PizzaPreview :order="order" :active-side="side" :show-labels="!drag?.active" :drop-active="drag?.active" :animation-origin="animationOrigin" @select-side="side=$event"/>
     </div>
     <aside class="subs" aria-labelledby="subs-title">
       <div class="subs__heading">
@@ -145,7 +150,7 @@ onBeforeUnmount(()=>{
           :class="'extra-card--'+states[extra.id]"
           :aria-label="extra.name" :aria-pressed="states[extra.id]==='partial'?'mixed':states[extra.id]==='selected'"
           @pointerdown="pointerStart($event,extra.id)" @pointermove="pointerMove" @pointerup="pointerFinish"
-          @pointercancel="pointerCancel" @lostpointercapture="pointerCancel" @click="handleClick(extra.id)">
+          @pointercancel="pointerCancel" @lostpointercapture="pointerCancel" @click="handleClick(extra.id,$event)">
           <span class="extra-card__indicator" aria-hidden="true">{{states[extra.id]==='selected'?'✓':states[extra.id]==='partial'?'−':'+'}}</span>
           <img draggable="false" :src="asset(extra.id)" alt=""/>
           <span class="extra-card__name">{{extra.name}}</span>

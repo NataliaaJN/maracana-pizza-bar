@@ -73,12 +73,62 @@ export function setMode(order: PizzaOrder, mode: PizzaOrder['mode']): PizzaOrder
   return next
 }
 
-const points: Placement[] = [{x:35,y:35},{x:65,y:30},{x:32,y:64},{x:61,y:68},{x:50,y:45},{x:24,y:48},{x:74,y:54},{x:47,y:75}]
-export function toppingPositions(topping: Topping): Placement[] {
-  if (topping.position) return [topping.position]
-  const p = points[(topping.key - 1) % points.length]!
-  if(topping.side === 'left') return [{x: 18 + p.x*.38, y:p.y}]
-  if(topping.side === 'right') return [{x: 50 + p.x*.38, y:p.y}]
-  return [p]
+// A topping represents one portion in the order. The preview spreads that portion
+// into small, ingredient-specific clusters without creating extra order items.
+const portions: Record<ExtraId, { perHalf: number; size: number }> = {
+  mushroom: { perHalf: 5, size: 12 },
+  jalapeno: { perHalf: 6, size: 9 },
+  mozzarella: { perHalf: 4, size: 12 },
+  onion: { perHalf: 5, size: 11 },
+  bacon: { perHalf: 6, size: 10 },
+  olive: { perHalf: 6, size: 8 },
+  pepper: { perHalf: 5, size: 11 },
+}
+
+export type ToppingPiece = Placement & { size: number; rotation: number }
+
+function randomFor(seed: string) {
+  let state = 2166136261
+  for (const char of seed) state = Math.imul(state ^ char.charCodeAt(0), 16777619) >>> 0
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 4294967296
+  }
+}
+
+export function toppingPositions(topping: Topping): ToppingPiece[] {
+  const {perHalf, size} = portions[topping.id]
+  const side = topping.side
+  const random = randomFor(`${topping.id}:${side}`)
+  const pieces: ToppingPiece[] = []
+  // Keep even the rotated square of the sprite clear of the crust and half seam.
+  // Best-candidate sampling avoids clumps and leaves irregular, natural spacing.
+  const maxSize = size * 1.15
+  const clearance = maxSize * Math.SQRT1_2
+  const radius = 43 - clearance
+  const sign = side === 'left' ? -1 : 1
+  const count = side === 'whole' ? perHalf * 2 : perHalf
+  for (let i = 0; i < count; i++) {
+    let best: Placement | undefined
+    let bestScore = -1
+    for (let j = 0; j < 80; j++) {
+      const angle = random() * Math.PI * 2
+      const distance = radius * Math.sqrt(random())
+      const candidate = {x: 50 + Math.cos(angle) * distance, y: 50 + Math.sin(angle) * distance}
+      if (side !== 'whole' && (candidate.x - 50) * sign < clearance) continue
+      const score = pieces.length
+        ? Math.min(...pieces.map(p => Math.hypot(p.x - candidate.x, p.y - candidate.y)))
+        : random()
+      if (score > bestScore) { best = candidate; bestScore = score }
+    }
+    // The midpoint of the half is always a valid fallback.
+    const point = best ?? {x: side === 'whole' ? 50 : 50 + sign * (radius + clearance) / 2, y: 50}
+    pieces.push({
+      ...point,
+      size: size * (.84 + random() * .31),
+      rotation: random() * 360 - 180,
+    })
+  }
+  return pieces
 }
 export const sideLabel: Record<Side,string> = {whole:'Pizza entera',left:'Mitad 1',right:'Mitad 2',both:'Ambas mitades'}
