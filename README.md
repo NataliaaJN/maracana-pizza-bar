@@ -19,7 +19,7 @@ Rama de desarrollo: `develop`. Vue 3, Vite y TypeScript. Tipografías locales co
 
 - v0.6.0: carta y configurador unificados en `#carta`, pedido de varias pizzas con pestañas, tamaños S/M/L, duplicado, eliminación y resumen por pizza. El enlace anterior `#alineacion` redirige a la carta.
 
-- Portada inmersiva: una sola escena de futbolín que se abre y endereza con el scroll; tras la revelación, la pizza sale de la mesa y aterriza sobre el visor real de la carta. El movimiento es reversible, el configurador conserva su diseño y el enlace directo sigue funcionando. Con movimiento reducido o viewports muy bajos se muestra la portada en flujo estático.
+- Storytelling (rama `feature/continuous-foosball-scroll`): vuelta al hero fotográfico original, retroceso y enderezado de cámara anclado a su pizza, revelación del futbolín con jugadores reales y traslado de la pizza al visor de la carta sin modificar su composición. El movimiento es reversible y el acceso directo a la carta sigue funcionando. Al continuar el pedido, la pizza activa viaja sobre una pala hasta la caja de Maracaná, la pala se retira, la tapa se cierra y aparece el resumen real del pedido. Se puede omitir la secuencia y se respeta la preferencia de movimiento reducido. La caja se renderiza con CSS 3D, sin dependencias externas.
 
 ## Pruebas
 - `npm test`: reglas del configurador (Vitest).

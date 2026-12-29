@@ -49,8 +49,8 @@ test('recorre la carta, personaliza las mitades y revisa el ticket',async({page,
   })
   await page.getByRole('button',{name:/Continuar pedido/}).click()
   await expect(page.getByRole('heading',{name:'¡Gol!'})).toBeVisible()
-  await expect(page.locator('.goal__background')).toBeVisible()
-  await expect.poll(()=>page.locator('.goal__background').evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator('.packaging')).toHaveAttribute('data-phase','closed')
+  await expect(page.locator('.box-lid__outside')).toBeVisible()
   await expect(page.locator('.goal__pizza .pizza-topping')).toHaveCount(17)
   await expect(page.locator('.ticket')).toContainText('Caprese')
   await expect(page.locator('.ticket')).toContainText('Carbonara')
@@ -281,7 +281,7 @@ test('la confirmación cabe en el viewport y sólo el ticket desplaza pedidos la
         scrollWidth:document.documentElement.scrollWidth,
         header:bounds('.site-header nav'),
         heading:bounds('.goal__copy'),
-        pizza:bounds('.goal__pizza-angle'),
+        pizza:bounds('.box-lid'),
         ticket:bounds('.ticket'),
         actions:bounds('.goal__actions'),
         editListHeight:document.querySelector('.ticket__items')!.clientHeight,

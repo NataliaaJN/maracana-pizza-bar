@@ -7,27 +7,44 @@ export function ease(value: number) {
   return t * t * (3 - 2 * t)
 }
 
-export interface Point {
-  x: number
-  y: number
+export interface Point { x: number; y: number }
+export interface PizzaPose extends Point { size: number; angle: number; squash: number }
+
+export const pizzaDiameterRatio = .275
+
+/** Position of the pizza in the two original photographic hero crops. */
+export function heroPhoto(width: number, height: number) {
+  const mobile = width <= 760
+  const wide = mobile || width / height >= 2.1
+  const photo = wide
+    ? { asset: 'hero', width: 1850, height: 651, cx: 1050, cy: 310, diameter: 860, squash: .615 }
+    : { asset: 'hero-desktop', width: 1672, height: 941, cx: 1023, cy: 472, diameter: 722, squash: .665 }
+  const scale = mobile
+    ? Math.min(width * .91 / photo.diameter, height * .44 / (photo.diameter * photo.squash))
+    : Math.max(width / photo.width, height / photo.height)
+  return {
+    ...photo,
+    width: photo.width * scale,
+    height: photo.height * scale,
+    cx: photo.cx * scale,
+    cy: photo.cy * scale,
+    diameter: photo.diameter * scale,
+    x: mobile ? width * .52 : (width - photo.width * scale) / 2 + photo.cx * scale,
+    y: mobile ? height * .68 : (height - photo.height * scale) / 2 + photo.cy * scale,
+  }
 }
 
-export interface PizzaPose extends Point {
-  size: number
-  angle: number
-  squash: number
-}
-
-/** Camera and pizza share the exact same transform until the table is revealed. */
+/** The reveal is anchored to the pizza in the original photograph, not a
+ * separately positioned image. Both layers share this camera during the pullback. */
 export function cameraPose(progress: number, width: number, height: number, tableWidth: number): PizzaPose {
   const t = ease(progress)
-  const mobile = width <= 760
+  const hero = heroPhoto(width, height)
   return {
-    x: lerp(width * (mobile ? .53 : .72), width * .5, t),
-    y: lerp(height * (mobile ? .68 : .54), height * .53, t),
-    size: tableWidth * lerp(mobile ? 2.15 : 2.35, 1, t),
+    x: lerp(hero.x, width * .5, t),
+    y: lerp(hero.y, height * .53, t),
+    size: lerp(hero.diameter / pizzaDiameterRatio, tableWidth, t),
     angle: lerp(-11, 0, t),
-    squash: lerp(.75, 1, t),
+    squash: lerp(hero.squash, 1, t),
   }
 }
 
@@ -38,14 +55,9 @@ export function pizzaFlight(progress: number, origin: PizzaPose, destination: Pi
     x: lerp(origin.x, destination.x, t),
     y: lerp(origin.y, destination.y, t),
     size: lerp(origin.size, destination.size, t),
-    angle: 0,
-    squash: 1,
+    angle: lerp(origin.angle, destination.angle, t),
+    squash: lerp(origin.squash, destination.squash, t),
   }
 }
 
-/** The empty centre circle in the photographic table occupies 27.5% of its width. */
-export const pizzaDiameterRatio = .275
-
-/** A short pinned beat makes the pizza visibly leave the table before the
- * page resumes its normal scroll into the configurator. */
 export const departureOffset = (progress: number, height: number) => height * .20 * ease(progress)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cameraPose, ease, pizzaDiameterRatio, pizzaFlight } from './sceneMotion'
+import { cameraPose, ease, heroPhoto, pizzaDiameterRatio, pizzaFlight } from './sceneMotion'
 
 describe('continuous foosball reveal', () => {
   it('zooms out, straightens and ends on the centre of one table', () => {
@@ -10,6 +10,19 @@ describe('continuous foosball reveal', () => {
     expect(start.squash).toBeLessThan(1)
     expect(end).toEqual({ x: 720, y: 477, size: 1100, angle: 0, squash: 1 })
     expect(cameraPose(2, 1440, 900, 1100)).toEqual(end)
+  })
+
+  it('aligns the original photo and the independent pizza at the first frame', () => {
+    for (const [width, height] of [[1440,900],[1672,588],[393,852]]) {
+      const photo = heroPhoto(width!, height!)
+      const start = cameraPose(0,width!,height!,1100)
+      expect(start.x).toBe(photo.x)
+      expect(start.y).toBe(photo.y)
+      expect(start.size * pizzaDiameterRatio).toBeCloseTo(photo.diameter)
+      expect(start.squash).toBe(photo.squash)
+    }
+    expect(heroPhoto(1672,588).asset).toBe('hero')
+    expect(heroPhoto(1440,900).asset).toBe('hero-desktop')
   })
 
   it('moves only the pizza after the camera stops and lands exactly on the target', () => {

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import ActionButton from '../../components/ActionButton.vue'
-import PizzaPreview from '../builder/PizzaPreview.vue'
+import GoalAnimation from './GoalAnimation.vue'
+import type { PizzaOrigin } from './packagingMotion'
 import { extras } from '../pizza/catalog'
 import { selectedSide, sideLabel, type PizzaOrder } from '../builder/model'
 import { pizzaName, type Cart } from '../builder/cart'
-defineProps<{ order:PizzaOrder; cart:Cart }>()
-defineEmits<{ orderNow:[]; menu:[]; edit:[id:number] }>()
+defineProps<{ order:PizzaOrder; cart:Cart; playing:boolean; origin:PizzaOrigin|null }>()
+defineEmits<{ orderNow:[]; menu:[]; edit:[id:number]; done:[] }>()
 const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
   const side=selectedSide(pizza,extra.id)
   return side ? [{name:extra.name,side:sideLabel[side]}] : []
@@ -13,19 +14,18 @@ const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
 </script>
 <template>
   <section class="goal screen" aria-labelledby="goal-title">
-    <div class="goal__scene">
-      <div class="goal__art">
-        <img class="goal__background" src="/assets/goal-finish.webp" alt="" />
-        <div class="goal__pizza">
-          <div class="goal__pizza-angle"><PizzaPreview :order="order" compact /></div>
-        </div>
-      </div>
+    <div class="goal__scene" :class="{'goal__scene--playing':playing}">
+      <GoalAnimation :order="order" :count="cart.items.length" :playing="playing" :origin="origin" @done="$emit('done')" />
     </div>
-    <div class="goal__content">
+    <div v-if="playing" class="goal__packing-status">
+      <p class="display" role="status">La jugada<br/><em>está en marcha.</em></p>
+      <button class="goal__outline packaging-skip" @click="$emit('done')">Ver resumen directamente →</button>
+    </div>
+    <div class="goal__content" :class="{'goal__content--waiting':playing}" :inert="playing" :aria-hidden="playing || undefined">
       <div class="goal__copy">
         <h1 id="goal-title" class="display">¡Gol!</h1>
         <span class="goal__rays" aria-hidden="true"><i></i><i></i><i></i></span>
-        <p>Tu pedido está listo para pedir.</p>
+        <p>Tu jugada está lista.</p>
         <div class="goal__underline" aria-hidden="true"></div>
       </div>
       <div class="ticket-slot">
@@ -62,16 +62,17 @@ const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
   background: #d6ed29;
   overflow: hidden;
 }
-/* The artwork no longer determines the height of the page. Centre the
-   wide artwork vertically so the pizza stays on the serving paddle. */
-.goal__scene {position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.goal__art {position:absolute;left:0;top:50%;width:100%;height:max(100%,56.28vw);transform:translateY(-50%)}
-.goal__background {width:100%;height:100%;object-fit:fill}
-.goal__pizza {position:absolute;left:13%;top:53%;width:46%;aspect-ratio:1;translate:0 -50%;animation:serve .78s cubic-bezier(.17,.78,.26,1) both}
-.goal__pizza-angle {width:100%;height:100%;transform:scaleY(.66) rotate(-8deg)}
-.goal__pizza :deep(.pizza-preview) {width:100%;max-width:none}
-.goal__pizza :deep(.pizza-surface) {filter:drop-shadow(0 10px 8px #2c130dae)}
-.goal__pizza :deep(.pizza-seam) {display:none}
+/* Keep the validated ticket layout. The visual on the left is now a
+   continuous serving/packing scene, and remains in place after closure. */
+.goal__scene {position:absolute;inset:0 40% 0 0;pointer-events:none;overflow:hidden}
+.goal__scene--playing{overflow:visible;z-index:3}
+.goal__packing-status{position:absolute;right:0;top:50%;width:40%;padding:0 var(--gutter) 0 0;transform:translateY(-50%);z-index:4}
+.goal__packing-status p{font-size:clamp(2rem,4vw,4.8rem);margin-bottom:24px}
+.goal__packing-status em{color:var(--plum)}
+.packaging-skip{padding:12px 20px;min-height:44px;font-size:.95rem}
+.goal__content--waiting{visibility:hidden;pointer-events:none}
+.goal__content:not(.goal__content--waiting){animation:summary-reveal .32s ease-out both}
+@keyframes summary-reveal{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 
 .goal__content {
   position:relative;
@@ -134,10 +135,9 @@ const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
 .goal__outline:hover {background:var(--plum);color:var(--cream)}
 .goal__outline,.goal__actions :deep(.action-button) {min-height:44px;padding:.65em .8em;white-space:normal;line-height:1.15;font-size:clamp(.9rem,1.25vw,1.2rem);gap:.6em;justify-content:center}
 .goal__actions :deep(.action-button__arrow) {color:var(--lime)}
-:global(.site-header.site-header--light .wordmark) {color:var(--cream)}
-:global(.site-header.site-header--light .wordmark small) {color:var(--lime)}
+:global(.site-header.site-header--light .wordmark) {color:var(--plum)}
+:global(.site-header.site-header--light .wordmark small) {color:var(--plum)}
 .goal button:focus-visible {outline-color:var(--plum);outline-offset:4px}
-@keyframes serve {from{opacity:0;transform:translate(-9%,-16%) scale(.78)}to{opacity:1;transform:translate(0,0) scale(1)}}
 @keyframes ticket-in {from{opacity:0;transform:translateY(12px) rotate(-3deg)}to{opacity:1;transform:translateY(0) rotate(-5deg)}}
 @media(min-width:851px) and (max-width:1120px) {
   .goal__content {width:42%;padding-right:clamp(16px,2.7vw,32px)}
@@ -155,7 +155,7 @@ const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
 /* On very wide screens, cap the art's scale to avoid cutting off the pizza;
    fade only the far-right lime edge into the matching background. */
 @media(min-width:851px) and (min-aspect-ratio:23/10) {
-  .goal__art {width:230svh;height:129.45svh;mask-image:linear-gradient(to right,#000 86%,transparent 100%)}
+  .goal__scene {right:42%}
 }
 @media(max-width:850px) {
   .goal {
@@ -169,7 +169,7 @@ const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
     justify-content:stretch;
   }
   .goal__scene {position:relative;inset:auto;width:100%;height:100%;min-height:0}
-  .goal__art {width:max(100%,min(153%,67svh));height:auto;aspect-ratio:1672/941}
+  .goal__packing-status{top:58%;width:100%;text-align:center;padding:0 24px}.goal__packing-status p{font-size:clamp(2.4rem,9vw,4rem)}
   .goal__content {width:min(100%,560px);margin:0 auto;padding:0 clamp(16px,5vw,25px) var(--goal-bottom);gap:var(--goal-gap)}
   .goal__copy {width:max-content;max-width:100%;text-align:center}
   .goal__copy h1 {font-size:clamp(3rem,10vw,5rem)}
@@ -186,6 +186,8 @@ const extraSummary = (pizza:PizzaOrder) => extras.flatMap(extra=>{
   .goal__outline,.goal__actions :deep(.action-button) {font-size:.9rem;min-height:44px;padding:.6em .55em}
   :global(.site-header.site-header--light) {background:var(--plum);color:var(--cream);padding-top:12px;padding-bottom:12px}
   :global(.site-header.site-header--light nav button) {padding:3px 0}
+  :global(.site-header.site-header--light .wordmark) {color:var(--cream)}
+  :global(.site-header.site-header--light .wordmark small) {color:var(--lime)}
 }
-@media(prefers-reduced-motion:reduce) {.ticket,.goal__pizza {animation:none}}
+@media(prefers-reduced-motion:reduce) {.ticket {animation:none}}
 </style>
