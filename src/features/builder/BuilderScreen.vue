@@ -210,7 +210,7 @@ onBeforeUnmount(()=>{
 .segmented--small button {font-size:clamp(.92rem,1.1vw,1.05rem)}
 .subs__heading {display:flex;align-items:center;justify-content:space-between}
 .carousel-controls {display:none}
-.subs__list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(82px,1fr);gap:8px;align-content:stretch;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b9d519 #401337;padding:4px}
+.subs__list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(82px,1fr);gap:8px;align-content:stretch;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b9d519 #401337;padding:4px 4px 8px}
 .subs__list:focus-visible {outline-offset:0}
 .extra-card {position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:6px 4px;border:1px solid #a477a46b;border-radius:10px;background:#57314c65;cursor:grab;touch-action:none;user-select:none;transition:border-color .18s,background .18s}
 .extra-card:hover {border-color:var(--lime)}
@@ -223,7 +223,7 @@ onBeforeUnmount(()=>{
 .extra-card--selected .extra-card__indicator {background:var(--lime);color:var(--plum-deep)}
 .extra-card--partial {border-color:var(--lime);border-style:dashed;background:#d7f6270c}
 .extra-card__partial {font-size:.68rem;color:var(--lime)}
-.subs__actions {margin-top:clamp(12px,2svh,20px);display:grid;grid-auto-rows:1fr;gap:8px;flex-shrink:0}
+.subs__actions {margin-top:24px;display:grid;grid-auto-rows:1fr;gap:8px;flex-shrink:0}
 .subs__actions .action-button {width:100%;min-height:44px;font-size:clamp(1rem,1.45vw,1.38rem);padding:.6em .8em;gap:8px}
 .subs__actions .action-button--outline {border-color:#d5f62785}
 .drag-ghost {position:fixed;z-index:100;width:88px;height:88px;transform:translate(-50%,-50%) rotate(-12deg);pointer-events:none;filter:drop-shadow(0 7px 5px #1a0717aa)}
@@ -245,7 +245,7 @@ onBeforeUnmount(()=>{
   .subs h2 {font-size:clamp(2.3rem,3.3vw,3.5rem);margin-bottom:8px}
   .builder__visual {padding-top:36px;padding-bottom:46px}
   .half-select {margin-bottom:7px;padding-bottom:7px}
-  .subs__actions {margin-top:10px;gap:6px}
+  .subs__actions {margin-top:24px;gap:6px}
 }
 @media(max-width:850px) {
   .builder {
@@ -302,7 +302,7 @@ onBeforeUnmount(()=>{
     scroll-snap-type:x mandatory;
     overscroll-behavior-x:contain;
     scroll-padding-inline:3px;
-    padding:3px;
+    padding:3px 3px 8px;
     touch-action:pan-x;
     scrollbar-width:none;
   }
