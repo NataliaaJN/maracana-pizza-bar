@@ -5,6 +5,7 @@ import { asset, extras, getPizza, pizzas, type ExtraId, type PizzaId } from '../
 import PizzaPreview from './PizzaPreview.vue'
 import OrderTabs from './OrderTabs.vue'
 import FlavorSelector from './FlavorSelector.vue'
+import PizzaFlavorSelect from './PizzaFlavorSelect.vue'
 import type { Cart } from './cart'
 import { addExtra, selectionState, toggleExtra, setMode, sideAt, validPoint, pizzaSizes, type PizzaOrder, type Side } from './model'
 const props = defineProps<{ order: PizzaOrder; cart: Cart }>()
@@ -40,7 +41,7 @@ const switchMode = (mode: PizzaOrder['mode']) => {
   emit('update',setMode(props.order,mode))
 }
 const chooseFlavor = (id:PizzaId) => emit('update', {...props.order,left:id})
-const choose = (which:'left'|'right',event:Event) => emit('update',{...props.order,[which]:(event.target as HTMLSelectElement).value as PizzaId})
+const choose = (which:'left'|'right',id:PizzaId) => emit('update',{...props.order,[which]:id})
 function toggle(id:ExtraId) {
   const next=toggleExtra(props.order,id,side.value)
   emit('update',next)
@@ -111,10 +112,13 @@ onBeforeUnmount(()=>{
         <FlavorSelector :selected="order.left" @select="chooseFlavor"/>
       </div>
       <div v-else class="half-selectors">
-        <label v-for="(which,i) in (['left','right'] as const)" :key="which" class="half-select">
+        <div v-for="(which,i) in (['left','right'] as const)" :key="which" class="half-select">
           <img :src="asset('wood-'+order[which])" alt=""/>
-          <span><span>Mitad {{i+1}}</span><select :class="{active:side===which}" :value="order[which]" @focus="side=which" @change="choose(which,$event)"><option v-for="item in pizzas" :key="item.id" :value="item.id">{{item.name}}</option></select></span>
-        </label>
+          <div class="half-select__field">
+            <span>Mitad {{i+1}}</span>
+            <PizzaFlavorSelect :model-value="order[which]" :label="'Sabor de la mitad '+(i+1)" :active="side===which" @activate="side=which" @update:model-value="choose(which,$event)"/>
+          </div>
+        </div>
       </div>
     </div>
     <div class="builder__visual" ref="previewHost">
@@ -171,7 +175,7 @@ onBeforeUnmount(()=>{
   background: radial-gradient(ellipse at 50% 49%, #542044 0%, #361032 48%, #280b24 100%);
 }
 .builder__copy,.subs {min-width:0;position:relative;z-index:1}
-.builder__copy {align-self:start}
+.builder__copy {align-self:start;z-index:3}
 .builder__copy h1 {font-size:clamp(2.8rem, 4.45vw, 5.2rem);margin-bottom:clamp(12px, 2svh, 20px)}
 .builder__copy h1.display--whole {font-size:clamp(2.25rem, 3.4vw, 4.2rem)}
 .display--whole em {font-size:1.2em}
@@ -184,9 +188,7 @@ onBeforeUnmount(()=>{
 .half-selectors p {margin-bottom:12px}
 .half-select {display:flex;align-items:center;gap:10px;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid #eccee026}
 .half-select img {width:clamp(35px, 4vw, 55px);height:clamp(44px, 7svh, 68px);object-fit:contain;flex:none}
-.half-select>span {display:flex;flex-direction:column;flex:1;min-width:0;gap:5px;font:italic 700 1.05rem/1.1 'Barlow Condensed',sans-serif}
-.half-select select {background:var(--cream);color:var(--plum);border:0;border-radius:100px;padding:.65em .8em;font:italic 700 clamp(1.05rem, 1.4vw, 1.4rem)/1.15 'Barlow Condensed',sans-serif;width:100%;cursor:pointer}
-.half-select select.active {background:var(--lime)}
+.half-select__field {display:flex;flex-direction:column;flex:1;min-width:0;gap:5px;font:italic 700 1.05rem/1.1 'Barlow Condensed',sans-serif}
 .builder__visual {min-width:0;position:relative;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;isolation:isolate;padding:42px 14px 54px}
 .builder__pitch {position:absolute;inset:4px 0 4px;z-index:-1;pointer-events:none;border:1px solid #c9d63a28;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at center,#7e365329,transparent 70%)}
 .builder__pitch::before,.builder__pitch::after {content:"";position:absolute;left:35%;right:35%;height:34px;border:1px solid #c9d63a35}
@@ -285,8 +287,7 @@ onBeforeUnmount(()=>{
   .half-selectors p {display:none}
   .half-select {margin:0;padding:0;border:0}
   .half-select img {display:none}
-  .half-select>span {gap:6px;font-size:.95rem}
-  .half-select select {padding:.5em .75em;font-size:1.05rem;min-height:44px}
+  .half-select__field {gap:6px;font-size:.95rem}
   .subs {border-top:1px solid #d5f62740;padding:16px 0 0;gap:10px}
   .subs h2 {font-size:clamp(2.15rem,6.5vw,2.8rem);margin:0}
   .carousel-controls {display:flex;gap:8px}
@@ -364,11 +365,8 @@ onBeforeUnmount(()=>{
 .builder__copy .half-select {gap:12px;margin-bottom:16px;padding-bottom:16px}
 .builder__copy .half-select:last-child {margin-bottom:0;padding-bottom:0;border-bottom:0}
 .builder__copy .half-select img {width:40px;height:52px}
-.builder__copy .half-select > span {gap:7px;font-size:1rem}
-.builder__copy .half-select select {min-height:44px;padding:8px 12px;font-size:1.1rem;background:#fff3e8;color:var(--plum);border:1px solid transparent;box-sizing:border-box}
-.builder__copy .half-select select.active {background:#d7f62718;color:var(--cream);border-color:var(--lime)}
-.builder__copy .half-select select option {background:#fff3e8;color:var(--plum)}
-.builder__copy .segmented button:focus:not(:focus-visible),.builder__copy select:focus:not(:focus-visible) {outline:none}
+.builder__copy .half-select__field {gap:7px;font-size:1rem}
+.builder__copy .segmented button:focus:not(:focus-visible) {outline:none}
 @media(min-width:851px) and (max-height:700px) {
   .builder__copy .size-control {margin:14px 0}
   .builder__copy .builder__flavors,.builder__copy .half-selectors {margin-top:24px}
