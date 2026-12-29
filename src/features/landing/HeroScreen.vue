@@ -1,237 +1,198 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import ActionButton from '../../components/ActionButton.vue'
-import { asset, pizzas } from '../pizza/catalog'
-import { sampleScene, sceneStops, type Scene } from './sceneMotion'
+import PizzaPreview from '../builder/PizzaPreview.vue'
+import type { PizzaOrder } from '../builder/model'
+import { asset } from '../pizza/catalog'
+import { cameraPose, clamp, departureOffset, ease, pizzaDiameterRatio, pizzaFlight, type PizzaPose } from './sceneMotion'
 
-defineEmits<{ explore: [] }>()
+defineProps<{ order: PizzaOrder }>()
+const emit = defineEmits<{ explore: []; carta: [top: number | null] }>()
 
+const experience = ref<HTMLElement | null>(null)
 const story = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
+const table = ref<HTMLElement | null>(null)
+const flight = ref<HTMLElement | null>(null)
+const destination = ref<HTMLElement | null>(null)
+const staticPizza = ref<HTMLElement | null>(null)
 const motionQuery = window.matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 501px)')
 const motionEnabled = ref(motionQuery.matches)
-const active = ref<Scene>(0)
-const scenes = ['El sabor', 'El equipo', 'Tu jugada'] as const
-const ingredients = ['mozzarella', 'mushroom', 'jalapeno', 'olive', 'pepper'] as const
+const copyVisible = ref(true)
+const landed = ref(false)
+const phase = ref('hero')
 let frame = 0
 let observer: ResizeObserver | undefined
+let lastHeaderTop: number | null = null
+
+function setPose(element: HTMLElement, pose: PizzaPose) {
+  element.style.setProperty('--x', pose.x + 'px')
+  element.style.setProperty('--y', pose.y + 'px')
+  element.style.setProperty('--size', pose.size + 'px')
+  element.style.setProperty('--angle', pose.angle + 'deg')
+  element.style.setProperty('--squash', String(pose.squash))
+}
 
 function render() {
   frame = 0
-  if (!story.value || !stage.value || !motionEnabled.value) return
-  const bounds = story.value.getBoundingClientRect()
-  const distance = Math.max(1, bounds.height - stage.value.getBoundingClientRect().height)
-  const values = sampleScene(-bounds.top / distance)
-  active.value = values.active
-  for (const [name, value] of Object.entries(values)) {
-    stage.value.style.setProperty('--' + name, String(value))
+  if (!experience.value || !story.value || !stage.value || !table.value || !flight.value || !destination.value) return
+  const root = experience.value.getBoundingClientRect()
+  const stageBounds = stage.value.getBoundingClientRect()
+  const storyBounds = story.value.getBoundingClientRect()
+  const cartaBounds = destination.value.getBoundingClientRect()
+  const surface = destination.value.querySelector<HTMLElement>('[data-pizza-surface]')
+  if (!surface) return
+
+  const hasArrived = cartaBounds.top <= 1
+  landed.value = hasArrived
+  const headerTop = hasArrived ? Math.round(cartaBounds.top + window.scrollY) : null
+  if (headerTop !== lastHeaderTop) {
+    lastHeaderTop = headerTop
+    emit('carta', headerTop)
   }
+
+  const width = stageBounds.width
+  const height = stageBounds.height
+  const tableWidth = width <= 760 ? Math.min(width * 1.42, height * .78) : Math.min(width * .96, height * 1.28)
+  const revealDistance = height
+  const pinnedDistance = Math.max(height, storyBounds.height - height)
+  const revealProgress = motionEnabled.value ? clamp(-storyBounds.top / revealDistance) : 0
+  const pullProgress = motionEnabled.value ? clamp((-storyBounds.top - revealDistance) / Math.max(1, pinnedDistance - revealDistance)) : 0
+  const transferProgress = motionEnabled.value ? clamp((height - cartaBounds.top) / height) : 0
+  const camera = cameraPose(revealProgress, width, height, tableWidth)
+  phase.value = hasArrived ? 'carta' : transferProgress > 0 ? 'transfer' : pullProgress > 0 ? 'departure' : revealProgress >= 1 ? 'table' : 'hero'
+  const copyOpacity = 1 - ease(revealProgress / .48)
+  copyVisible.value = !motionEnabled.value || copyOpacity > .06
+  stage.value.style.setProperty('--copy-opacity', String(copyOpacity))
+  setPose(table.value, camera)
+
+  let pose: PizzaPose
+  if (transferProgress > 0) {
+    // All coordinates are relative to the document flow. The table no longer
+    // receives any animation; only the pizza moves towards the live preview.
+    const finalCamera = cameraPose(1, width, height, tableWidth)
+    const origin = {
+      x: stageBounds.left - root.left + finalCamera.x,
+      y: storyBounds.top - root.top + pinnedDistance + finalCamera.y + departureOffset(1, height),
+      size: finalCamera.size * pizzaDiameterRatio,
+      angle: 0,
+      squash: 1,
+    }
+    const target = surface.getBoundingClientRect()
+    pose = pizzaFlight(transferProgress, origin, {
+      x: target.left - root.left + target.width / 2,
+      y: target.top - root.top + target.height / 2,
+      size: target.width,
+      angle: 0,
+      squash: 1,
+    })
+  } else {
+    pose = {
+      ...camera,
+      x: stageBounds.left - root.left + camera.x,
+      y: stageBounds.top - root.top + camera.y + departureOffset(pullProgress, height),
+      size: camera.size * pizzaDiameterRatio,
+    }
+  }
+  setPose(flight.value, pose)
+  if (staticPizza.value) setPose(staticPizza.value, { ...camera, size: camera.size * pizzaDiameterRatio })
+  flight.value.style.setProperty('--flight-visible', hasArrived ? '0' : '1')
 }
 
 function schedule() {
-  if (motionEnabled.value && !frame) frame = requestAnimationFrame(render)
+  if (!frame) frame = requestAnimationFrame(render)
 }
 
-function moveTo(scene: Scene) {
-  if (!story.value || !stage.value) return
-  const bounds = story.value.getBoundingClientRect()
-  const distance = bounds.height - stage.value.getBoundingClientRect().height
-  window.scrollTo({ top: window.scrollY + bounds.top + distance * sceneStops[scene], behavior: 'smooth' })
-}
-
-function updateMode() {
+async function updateMode() {
   motionEnabled.value = motionQuery.matches
-  active.value = 0
-  stage.value?.style.removeProperty('--pointer-x')
-  stage.value?.style.removeProperty('--pointer-y')
+  await nextTick()
   schedule()
-}
-
-function pointerMove(event: PointerEvent) {
-  if (!motionEnabled.value || event.pointerType !== 'mouse' || !stage.value) return
-  const bounds = stage.value.getBoundingClientRect()
-  stage.value.style.setProperty('--pointer-x', String((event.clientX - bounds.left) / bounds.width - .5))
-  stage.value.style.setProperty('--pointer-y', String((event.clientY - bounds.top) / bounds.height - .5))
-}
-
-function pointerLeave() {
-  stage.value?.style.removeProperty('--pointer-x')
-  stage.value?.style.removeProperty('--pointer-y')
 }
 
 onMounted(() => {
   render()
-  window.addEventListener('scroll', schedule, { passive: true })
-  window.addEventListener('resize', schedule)
+  addEventListener('scroll', schedule, { passive: true })
+  addEventListener('resize', schedule)
   motionQuery.addEventListener('change', updateMode)
   observer = new ResizeObserver(schedule)
-  if (story.value) observer.observe(story.value)
-  if (stage.value) observer.observe(stage.value)
+  for (const element of [experience.value, story.value, stage.value, destination.value, destination.value?.querySelector('[data-pizza-surface]')]) {
+    if (element) observer.observe(element)
+  }
+  // Fonts can alter the configurator geometry, so resample the landing target.
+  document.fonts.ready.then(schedule)
 })
+
 onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
   observer?.disconnect()
-  window.removeEventListener('scroll', schedule)
-  window.removeEventListener('resize', schedule)
+  removeEventListener('scroll', schedule)
+  removeEventListener('resize', schedule)
   motionQuery.removeEventListener('change', updateMode)
 })
 </script>
 
 <template>
-  <div ref="story" class="landing-story" :class="{ 'story--motion': motionEnabled }">
-    <div ref="stage" class="story-stage" :data-scene="active" @pointermove="pointerMove" @pointerleave="pointerLeave">
-      <section class="scene hero" :class="{ 'scene--active': active === 0 }"
-        :inert="motionEnabled && active !== 0" :aria-hidden="motionEnabled && active !== 0 ? true : undefined"
-        aria-labelledby="hero-title">
-        <div class="hero__art" aria-hidden="true"></div>
-        <div class="hero__copy">
+  <div ref="experience" class="landing-experience"
+    :class="{ 'story--motion': motionEnabled, 'flight-active': motionEnabled && !landed }">
+    <div ref="story" class="landing-story">
+      <section ref="stage" class="story-stage hero" :data-phase="phase" aria-labelledby="hero-title">
+        <div ref="table" class="foosball-world" aria-hidden="true">
+          <img :src="asset('foosball-reveal')" alt="" draggable="false" fetchpriority="high" />
+        </div>
+        <div class="hero__shade" aria-hidden="true"></div>
+        <div class="hero__copy" :inert="!copyVisible" :aria-hidden="!copyVisible ? true : undefined">
           <h1 id="hero-title" class="display">El sabor<br/><em>juega en equipo.</em></h1>
-          <ActionButton variant="outline" @click="$emit('explore')">Ver carta</ActionButton>
+          <ActionButton variant="outline" @click="emit('explore')">Ver carta</ActionButton>
+        </div>
+        <span v-if="motionEnabled" class="scroll-hint" aria-hidden="true">Desliza para descubrir <span>↓</span></span>
+        <div v-if="!motionEnabled" ref="staticPizza" class="static-pizza" aria-hidden="true">
+          <PizzaPreview :order="order" compact />
         </div>
       </section>
+    </div>
 
-      <div class="pitch-world" aria-hidden="true"></div>
+    <!-- A real, independent pizza, not part of the photographic table.
+         Its last pose is the exact bounding rectangle of PizzaPreview in #carta. -->
+    <div ref="flight" class="pizza-flight" aria-hidden="true">
+      <PizzaPreview :order="order" compact />
+    </div>
 
-      <section class="scene team" :class="{ 'scene--active': active === 1 }"
-        :inert="motionEnabled && active !== 1" :aria-hidden="motionEnabled && active !== 1 ? true : undefined"
-        aria-labelledby="team-title">
-        <div class="team__copy">
-          <h2 id="team-title" class="display">El partido<br/><em>empieza aquí.</em></h2>
-          <p>Cuatro sabores, un mismo campo. Elige quién sale a jugar.</p>
-        </div>
-        <div class="team__visual" aria-hidden="true">
-          <div class="team__rod">
-            <div v-for="(pizza, index) in pizzas" :key="pizza.id" class="team__player" :style="{ '--i': index }">
-              <img :src="asset('wood-' + pizza.id)" alt="" draggable="false"/>
-              <span>{{ pizza.name }}</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="scene lineup" :class="{ 'scene--active': active === 2 }"
-        :inert="motionEnabled && active !== 2" :aria-hidden="motionEnabled && active !== 2 ? true : undefined"
-        aria-labelledby="lineup-title">
-        <div class="lineup__copy">
-          <h2 id="lineup-title" class="display">Tu pizza.<br/><em>Tus reglas.</em></h2>
-          <p>Entera o mitad y mitad. Ficha tus ingredientes favoritos y prepara la jugada a tu manera.</p>
-          <ActionButton @click="$emit('explore')">Empezar mi jugada</ActionButton>
-        </div>
-        <div class="lineup__visual" aria-hidden="true">
-          <div class="lineup__orbit">
-            <img class="lineup__pizza" :src="asset('caprese')" alt="" draggable="false"/>
-            <img v-for="(id, index) in ingredients" :key="id" class="lineup__ingredient"
-              :class="'lineup__ingredient--' + index" :src="asset(id)" alt="" draggable="false"/>
-          </div>
-        </div>
-      </section>
-
-      <div v-if="motionEnabled" class="story-controls">
-        <button class="story-next" @click="moveTo(active === 2 ? 0 : (active + 1) as Scene)">
-          <span class="story-next__arrow" aria-hidden="true">{{ active === 2 ? '↑' : '↓' }}</span>
-          <span>{{ active === 0 ? 'Haz scroll para descubrir' : active === 1 ? 'Siguiente jugada' : 'Volver al inicio' }}</span>
-        </button>
-        <nav class="story-steps" aria-label="Escenas de la experiencia">
-          <button v-for="(label, index) in scenes" :key="label" :aria-label="label"
-            :aria-current="active === index ? 'step' : undefined"
-            :class="{ 'story-step--active': active === index }" @click="moveTo(index as Scene)">
-            <span>{{ label }}</span>
-          </button>
-          <span class="story-steps__progress" aria-hidden="true"></span>
-        </nav>
-      </div>
+    <div ref="destination" class="carta-destination" :inert="motionEnabled && !landed">
+      <slot />
     </div>
   </div>
 </template>
 
 <style scoped>
-.landing-story {position:relative;background:var(--plum)}
-.story-stage {position:relative;isolation:isolate;--hero:1;--heroCopy:1;--teamCopy:0;--pizzaCopy:0;--zoom:0;--pitch:0;--team:0;--teamEnter:0;--teamExit:0;--pizza:0;--pizzaEnter:0;--extras:0;--progress:0;--pointer-x:0;--pointer-y:0}
-.scene {position:relative;isolation:isolate;overflow:hidden;min-height:max(540px,100svh);padding:108px var(--gutter) 90px;display:grid;align-items:center}
-.scene h1,.scene h2 {font-size:clamp(3rem,4.7vw,6.1rem);margin:0 0 2rem;white-space:nowrap}
-.scene h2 {font-size:clamp(3.2rem,6.6vw,8rem)}
-.scene p {font-size:clamp(1rem,1.4vw,1.3rem);line-height:1.55;max-width:31ch;margin-bottom:1.8rem;color:var(--cream)}
-.hero {display:flex;align-items:center;background:radial-gradient(ellipse at 70% 50%,#4b1b42,var(--plum) 65%);padding-bottom:58px}
-.hero__art {position:absolute;inset:0;z-index:-1;background:url('/assets/hero-desktop.webp') center center / cover no-repeat;transform-origin:72% 54%}
-.hero__art::before {content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(49,16,43,.12),transparent 38%)}
-.hero__copy {position:relative;margin-top:-1.6%;max-width:42%}
-.pitch-world {display:none;position:absolute;inset:0;background:linear-gradient(90deg,#35102ef0 0%,#35102e95 32%,#35102e25 72%),url('/assets/pitch.webp') 50% 54% / cover no-repeat;transform-origin:70% 45%}
-.team,.lineup {grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(18px,3vw,60px);background:linear-gradient(90deg,#35102ef0,#35102e60),url('/assets/pitch.webp') center / cover no-repeat}
-.team__copy,.lineup__copy {position:relative;z-index:1}
-.team__visual {min-width:0;perspective:900px}
-.team__rod {position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:clamp(6px,1vw,20px);padding:0 2%;isolation:isolate;transform-style:preserve-3d}
-.team__rod::before {content:"";position:absolute;z-index:-1;left:-9%;right:-17%;top:43%;height:clamp(12px,1.5vw,25px);border-radius:100px;background:linear-gradient(#fff0db 0%,#be9bab 22%,#564551 55%,#a28c99 80%,#372731);box-shadow:0 12px 22px #1c061a}
-.team__player {display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0;transform-origin:50% 45%}
-.team__player img {height:clamp(105px,29vh,320px);width:100%;object-fit:contain;filter:drop-shadow(0 14px 14px #150611bb)}
-.team__player span {font:italic 700 clamp(1.05rem,2vw,2rem)/1 'Barlow Condensed',sans-serif;color:var(--cream)}
-.lineup__visual {display:grid;place-items:center;min-width:0}
-.lineup__orbit {width:min(100%,68vh,720px);aspect-ratio:1;position:relative;display:grid;place-items:center}
-.lineup__pizza {width:83%;filter:drop-shadow(0 25px 24px #170514b5);will-change:transform}
-.lineup__ingredient {position:absolute;width:18%;max-height:24%;object-fit:contain;filter:drop-shadow(0 10px 12px #160613a0);z-index:1}
-.lineup__ingredient--0 {top:2%;left:10%;--dx:-70px;--dy:-90px;--turn:-35deg}
-.lineup__ingredient--1 {right:3%;top:8%;--dx:100px;--dy:-60px;--turn:35deg}
-.lineup__ingredient--2 {right:-1%;bottom:18%;width:14%;--dx:140px;--dy:30px;--turn:70deg}
-.lineup__ingredient--3 {bottom:2%;left:25%;width:14%;--dx:-30px;--dy:100px;--turn:-50deg}
-.lineup__ingredient--4 {top:53%;left:0;--dx:-100px;--dy:40px;--turn:-30deg}
-.story-controls {display:none}
-.story--motion {height:300svh}
-.story--motion .story-stage {position:sticky;top:0;height:100svh;height:100dvh;overflow:hidden}
-.story--motion .scene {position:absolute;inset:0;min-height:0;background:none;pointer-events:none}
-.story--motion .scene--active {pointer-events:auto}
-.story--motion .hero {opacity:var(--hero);z-index:1}
-.story--motion .hero__art {transform:translate3d(calc(var(--zoom) * -4vw),calc(var(--zoom) * 2vh),0) scale(calc(1 + var(--zoom) * .75));will-change:transform}
-.story--motion .hero__copy {opacity:var(--heroCopy);transform:translate3d(calc(var(--zoom) * -3vw),calc(var(--zoom) * -15vh),0)}
-.story--motion .pitch-world {display:block;opacity:var(--pitch);transform:scale(calc(1.18 - var(--teamEnter) * .18 + var(--pizzaEnter) * .18)) translate3d(calc(var(--pointer-x) * -10px),calc(var(--pointer-y) * -10px),0);will-change:transform,opacity}
-.story--motion .team {opacity:var(--team);z-index:2;will-change:opacity}
-.story--motion .team__copy {opacity:var(--teamCopy);transform:translate3d(0,calc((1 - var(--teamEnter)) * 13vh - var(--teamExit) * 10vh),0)}
-.story--motion .team__visual {transform:translate3d(calc((1 - var(--teamEnter)) * 18vw - var(--teamExit) * 9vw),calc(var(--teamExit) * -2vh),0) scale(calc(.74 + var(--teamEnter) * .26 + var(--teamExit) * .18));will-change:transform}
-.story--motion .team__rod {transform:rotateZ(-7deg) rotateY(calc(var(--pointer-x) * 9deg)) rotateX(calc(var(--pointer-y) * -12deg))}
-.story--motion .team__player {transform:translate3d(0,calc((1 - var(--teamEnter)) * (90px + var(--i) * 65px)),0) rotate(calc((1 - var(--teamEnter)) * (-24deg + var(--i) * 10deg) + var(--teamExit) * 22deg))}
-.story--motion .lineup {opacity:var(--pizza);z-index:3;will-change:opacity}
-.story--motion .lineup__copy {opacity:var(--pizzaCopy);transform:translate3d(0,calc((1 - var(--pizzaEnter)) * 12vh),0)}
-.story--motion .lineup__orbit {transform:translate3d(calc(var(--pointer-x) * 14px),calc(var(--pointer-y) * 14px),0)}
-.story--motion .lineup__pizza {transform:translate3d(0,calc((1 - var(--pizzaEnter)) * 9vh),0) rotate(calc((1 - var(--pizzaEnter)) * -65deg)) scale(calc(.40 + var(--pizzaEnter) * .60))}
-.story--motion .lineup__ingredient {opacity:var(--extras);transform:translate3d(calc((1 - var(--extras)) * var(--dx)),calc((1 - var(--extras)) * var(--dy)),0) rotate(calc((1 - var(--extras)) * var(--turn))) scale(calc(.65 + var(--extras) * .35))}
-.story--motion .story-controls {position:absolute;z-index:5;bottom:0;left:var(--gutter);right:var(--gutter);display:flex;justify-content:space-between;align-items:center;gap:18px;padding:20px 0 25px}
-.story-next {display:flex;align-items:center;gap:12px;padding:4px 0;color:var(--cream);font-size:.86rem;font-weight:700;text-align:left}
-.story-next__arrow {display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--lime);border-radius:50%;color:var(--lime);font-size:1.3rem;transition:background .2s,color .2s}
-.story-next:hover .story-next__arrow {background:var(--lime);color:var(--plum)}
-.story-steps {position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;width:min(34vw,400px);padding-bottom:9px}
-.story-steps::after,.story-steps__progress {content:"";position:absolute;bottom:0;left:0;right:0;height:2px;background:#fff3;pointer-events:none}
-.story-steps__progress {background:var(--lime);transform:scaleX(var(--progress));transform-origin:left;z-index:1}
-.story-steps button {color:#ebd9e8;font-size:.73rem;font-weight:700;text-align:center;padding:8px 0;white-space:nowrap}
-.story-steps button.story-step--active,.story-steps button:hover {color:var(--lime)}
-@media(min-width:761px) and (min-aspect-ratio:21/10) {.hero__art{background-image:url('/assets/hero.webp')}}
-@media(max-width:760px) {
-  .scene {min-height:max(540px,100svh);padding:112px var(--gutter) 85px;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:12px;align-items:start}
-  .hero {min-height:max(540px,min(840px,100svh));align-items:flex-start;padding-top:120px}
-  .hero__art {background-image:url('/assets/hero.webp');background-size:auto 58%;background-position:65% bottom;transform-origin:65% 75%}
-  .hero__art::after {content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--plum) 0%,var(--plum) 35%,transparent 60%)}
-  .hero__copy {max-width:100%;margin:0}
-  .scene h1,.scene h2 {font-size:clamp(2.8rem,10vw,5rem);white-space:normal;margin-bottom:1.35rem}
-  .scene h2 {font-size:clamp(3rem,11vw,5.4rem);margin-bottom:1rem}
-  .scene p {font-size:.97rem;line-height:1.45;margin-bottom:1.15rem}
-  .pitch-world {background-image:linear-gradient(180deg,#35102ef5 0%,#35102e75 48%,#35102e22 100%),url('/assets/pitch.webp');background-position:55% center}
-  .team,.lineup {background-image:linear-gradient(180deg,#35102ef5,#35102e40),url('/assets/pitch.webp')}
-  .team__visual,.lineup__visual {align-self:center;max-width:100%;width:100%;min-height:0}
-  .team__rod{max-width:560px;margin-inline:auto;gap:4px}
-  .team__player {gap:8px}
-  .team__player img {height:clamp(83px,25svh,200px)}
-  .team__player span {font-size:clamp(.85rem,3.8vw,1.35rem)}
-  .lineup__orbit {width:min(86vw,37svh,400px)}
-  .story--motion .team__visual {transform:translate3d(calc((1 - var(--teamEnter)) * 22vw),calc(var(--teamExit) * -5vh),0) scale(calc(.74 + var(--teamEnter) * .26))}
-  .story--motion .story-controls {padding:8px 0 max(13px,env(safe-area-inset-bottom));display:grid;gap:5px}
-  .story-next {font-size:.78rem;gap:7px}
-  .story-next__arrow {width:26px;height:26px;font-size:1rem}
-  .story-steps {width:100%;gap:8px;padding-bottom:6px}
-  .story-steps button {font-size:.67rem;padding:6px 0}
+.landing-experience{position:relative;overflow-x:clip;background:var(--plum)}
+.landing-story{position:relative}
+.story-stage{height:100svh;min-height:500px;position:relative;overflow:hidden;background:#2c0a23;display:flex;align-items:center;padding:100px var(--gutter) 54px}
+.story--motion .landing-story{height:235svh}
+.story--motion .story-stage{position:sticky;top:0;min-height:0}
+.foosball-world,.pizza-flight,.static-pizza{position:absolute;left:var(--x,72%);top:var(--y,54%);width:var(--size,70vw);transform:translate(-50%,-50%) rotate(var(--angle,-11deg)) scaleY(var(--squash,.75));transform-origin:center;pointer-events:none}
+.foosball-world{width:var(--size,235vw);transform:translate(-50%,-50%) rotate(var(--angle,-11deg)) scaleY(var(--squash,.75)) rotate(var(--table-orientation,0deg));will-change:transform,left,top,width}
+.foosball-world img{width:100%;height:auto;max-width:none;display:block;mask-image:linear-gradient(to right,transparent,#000 2%,#000 98%,transparent),linear-gradient(to bottom,transparent,#000 1%,#000 99%,transparent);mask-composite:intersect}
+.hero__shade{position:absolute;inset:0;background:linear-gradient(90deg,#2c0a23f4 0%,#2c0a23e0 28%,#2c0a2340 47%,transparent 62%);opacity:var(--copy-opacity,1);pointer-events:none}
+.hero__copy{position:relative;z-index:6;max-width:44%;opacity:var(--copy-opacity,1);margin-top:-1.6%}
+.hero__copy h1{font-size:clamp(3rem,4.7vw,6.1rem);margin:0 0 2rem;white-space:nowrap}
+.pizza-flight{display:none;z-index:5;aspect-ratio:1;visibility:hidden;will-change:transform,left,top,width}
+.story--motion .pizza-flight{display:block;visibility:visible;opacity:var(--flight-visible,0)}
+.pizza-flight :deep(.pizza-preview),.static-pizza :deep(.pizza-preview){width:100%;margin:0}
+.flight-active :deep(.carta-destination .builder__visual [data-pizza-surface]){visibility:hidden}
+.static-pizza{z-index:2;width:var(--size,60vw)}
+.scroll-hint{position:absolute;z-index:6;bottom:25px;left:var(--gutter);display:flex;align-items:center;gap:12px;color:var(--cream);font-size:.82rem;font-weight:700;opacity:var(--copy-opacity,1)}
+.scroll-hint span{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--lime);border-radius:50%;font-size:1.2rem;color:var(--lime)}
+@media(max-width:760px){
+  .story-stage{align-items:flex-start;padding:118px var(--gutter) 60px}
+  .hero__copy{margin:0;max-width:100%}
+  .hero__copy h1{font-size:clamp(2.8rem,10vw,5rem);white-space:normal;margin-bottom:1.35rem}
+  .hero__shade{background:linear-gradient(180deg,#2c0a23 0%,#2c0a23d9 25%,#2c0a2340 54%,transparent 72%)}
+  .scroll-hint{bottom:max(18px,env(safe-area-inset-bottom))}
+  .foosball-world,.static-pizza{left:var(--x,53%);top:var(--y,68%)}
+  .foosball-world{--table-orientation:90deg}
+  .static-pizza{width:var(--size,80vw)}
 }
-@media(max-width:760px) and (max-height:680px) {
-  .scene {padding-top:96px;padding-bottom:88px}
-  .scene h2 {font-size:clamp(2.4rem,9vw,4rem);margin-bottom:.65rem}
-  .scene p {font-size:.86rem;margin-bottom:.75rem}
-  .lineup__orbit {width:min(70vw,31svh,300px)}
-  .team__player img {height:clamp(65px,20svh,140px)}
+@media(max-height:500px){
+  .story-stage{height:max(540px,100svh)}
 }
-@media(max-height:500px) and (min-width:761px) {.scene{min-height:540px}}
 </style>

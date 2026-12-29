@@ -1,31 +1,51 @@
-export type Scene = 0 | 1 | 2
-
 export const clamp = (value: number) => Math.min(1, Math.max(0, value))
+export const lerp = (from: number, to: number, t: number) => from + (to - from) * t
 
-/** Reversible easing: the timeline is a pure function of the scroll position. */
-export function segment(progress: number, start: number, end: number) {
-  const t = clamp((progress - start) / (end - start))
+/** Scrubbing the same scroll position always produces the same frame. */
+export function ease(value: number) {
+  const t = clamp(value)
   return t * t * (3 - 2 * t)
 }
 
-export const sceneStops = [0, .48, 1] as const
+export interface Point {
+  x: number
+  y: number
+}
 
-export function sampleScene(progress: number) {
-  const p = clamp(progress)
+export interface PizzaPose extends Point {
+  size: number
+  angle: number
+  squash: number
+}
+
+/** Camera and pizza share the exact same transform until the table is revealed. */
+export function cameraPose(progress: number, width: number, height: number, tableWidth: number): PizzaPose {
+  const t = ease(progress)
+  const mobile = width <= 760
   return {
-    progress: p,
-    active: (p < .25 ? 0 : p < .76 ? 1 : 2) as Scene,
-    hero: 1 - segment(p, .16, .40),
-    heroCopy: 1 - segment(p, .06, .25),
-    zoom: segment(p, 0, .44),
-    pitch: segment(p, .15, .41),
-    team: segment(p, .23, .47) * (1 - segment(p, .60, .82)),
-    teamEnter: segment(p, .23, .50),
-    teamCopy: segment(p, .30, .46) * (1 - segment(p, .57, .70)),
-    teamExit: segment(p, .60, .82),
-    pizza: segment(p, .62, .83),
-    pizzaEnter: segment(p, .58, .98),
-    pizzaCopy: segment(p, .72, .89),
-    extras: segment(p, .76, .98),
+    x: lerp(width * (mobile ? .53 : .72), width * .5, t),
+    y: lerp(height * (mobile ? .68 : .54), height * .53, t),
+    size: tableWidth * lerp(mobile ? 2.15 : 2.35, 1, t),
+    angle: lerp(-11, 0, t),
+    squash: lerp(.75, 1, t),
   }
 }
+
+/** The pizza alone travels from the revealed pitch to the real configurator surface. */
+export function pizzaFlight(progress: number, origin: PizzaPose, destination: PizzaPose): PizzaPose {
+  const t = ease(progress)
+  return {
+    x: lerp(origin.x, destination.x, t),
+    y: lerp(origin.y, destination.y, t),
+    size: lerp(origin.size, destination.size, t),
+    angle: 0,
+    squash: 1,
+  }
+}
+
+/** The empty centre circle in the photographic table occupies 27.5% of its width. */
+export const pizzaDiameterRatio = .275
+
+/** A short pinned beat makes the pizza visibly leave the table before the
+ * page resumes its normal scroll into the configurator. */
+export const departureOffset = (progress: number, height: number) => height * .20 * ease(progress)

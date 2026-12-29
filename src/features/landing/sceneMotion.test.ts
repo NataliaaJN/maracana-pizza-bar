@@ -1,28 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { sampleScene, sceneStops, segment } from './sceneMotion'
+import { cameraPose, ease, pizzaDiameterRatio, pizzaFlight } from './sceneMotion'
 
-describe('scroll timeline', () => {
-  it('pins the three stops to fully readable compositions', () => {
-    const [opening, team, final] = sceneStops.map(sampleScene)
-    expect(opening).toMatchObject({ active: 0, hero: 1, heroCopy: 1, zoom: 0, pitch: 0, team: 0, pizza: 0 })
-    expect(team).toMatchObject({ active: 1, hero: 0, team: 1, teamCopy: 1, pitch: 1, pizza: 0 })
-    expect(final).toMatchObject({ active: 2, hero: 0, team: 0, pizza: 1, pizzaCopy: 1, extras: 1, pizzaEnter: 1 })
+describe('continuous foosball reveal', () => {
+  it('zooms out, straightens and ends on the centre of one table', () => {
+    const start = cameraPose(0, 1440, 900, 1100)
+    const end = cameraPose(1, 1440, 900, 1100)
+    expect(start.size).toBeGreaterThan(end.size)
+    expect(start.angle).toBeLessThan(0)
+    expect(start.squash).toBeLessThan(1)
+    expect(end).toEqual({ x: 720, y: 477, size: 1100, angle: 0, squash: 1 })
+    expect(cameraPose(2, 1440, 900, 1100)).toEqual(end)
   })
-  it('clamps progress and is deterministic when the user reverses direction', () => {
-    expect(sampleScene(-1)).toEqual(sampleScene(0))
-    expect(sampleScene(2)).toEqual(sampleScene(1))
-    const halfway = sampleScene(.35)
-    sampleScene(.8)
-    expect(sampleScene(.35)).toEqual(halfway)
-    for (let p = 0; p <= 1; p += .01) {
-      const { active, ...values } = sampleScene(p)
-      expect([0, 1, 2]).toContain(active)
-      expect(Object.values(values).every(value => value >= 0 && value <= 1)).toBe(true)
-    }
+
+  it('moves only the pizza after the camera stops and lands exactly on the target', () => {
+    const table = cameraPose(1, 1440, 900, 1100)
+    const origin = { ...table, size: table.size * pizzaDiameterRatio }
+    const target = { x: 705, y: 1450, size: 590, angle: 0, squash: 1 }
+    expect(pizzaFlight(0, origin, target)).toEqual(origin)
+    expect(pizzaFlight(1, origin, target)).toEqual(target)
+    expect(pizzaFlight(.5, origin, target)).toEqual({ x: 712.5, y: 963.5, size: 446.25, angle: 0, squash: 1 })
+    expect(cameraPose(1.5, 1440, 900, 1100)).toEqual(table)
   })
-  it('eases scene changes without a discontinuity at segment boundaries', () => {
-    expect(segment(0, .2, .8)).toBe(0)
-    expect(segment(.5, .2, .8)).toBeCloseTo(.5)
-    expect(segment(1, .2, .8)).toBe(1)
+
+  it('is deterministic and reversible, and clamps out-of-range scroll', () => {
+    const mid = cameraPose(.4, 390, 844, 380)
+    cameraPose(.95, 390, 844, 380)
+    expect(cameraPose(.4, 390, 844, 380)).toEqual(mid)
+    expect(ease(-1)).toBe(0)
+    expect(ease(2)).toBe(1)
+    expect(ease(.5)).toBe(.5)
   })
 })

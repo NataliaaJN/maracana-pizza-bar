@@ -19,7 +19,7 @@ Rama de desarrollo: `develop`. Vue 3, Vite y TypeScript. Tipografías locales co
 
 - v0.6.0: carta y configurador unificados en `#carta`, pedido de varias pizzas con pestañas, tamaños S/M/L, duplicado, eliminación y resumen por pizza. El enlace anterior `#alineacion` redirige a la carta.
 
-- Portada inmersiva: tres escenas con una línea de tiempo reversible controlada por el scroll (hero, futbolín y pizza), profundidad por capas, navegación directa entre escenas y acceso inmediato a la carta. En dispositivos con movimiento reducido o viewports muy bajos se muestran las escenas en flujo estático.
+- Portada inmersiva: una sola escena de futbolín que se abre y endereza con el scroll; tras la revelación, la pizza sale de la mesa y aterriza sobre el visor real de la carta. El movimiento es reversible, el configurador conserva su diseño y el enlace directo sigue funcionando. Con movimiento reducido o viewports muy bajos se muestra la portada en flujo estático.
 
 ## Pruebas
 - `npm test`: reglas del configurador (Vitest).

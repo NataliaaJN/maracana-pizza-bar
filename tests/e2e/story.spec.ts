@@ -1,44 +1,77 @@
 import { test, expect } from '@playwright/test'
 
-test('la portada cuenta tres escenas ligadas al scroll en ambas direcciones', async ({ page }) => {
+test('revela un único futbolín, mueve solo la pizza y aterriza en la carta existente', async ({ page }) => {
   await page.goto('/')
   const stage = page.locator('.story-stage')
   const story = page.locator('.landing-story')
-  const scrollTo = async (progress: number) => {
-    await story.evaluate((el, p) => window.scrollTo(0, (el.clientHeight - innerHeight) * p), progress)
+  const table = page.locator('.foosball-world')
+  const flight = page.locator('.pizza-flight')
+  const target = page.locator('.carta-destination .builder__visual [data-pizza-surface]')
+  const scrollScreens = async (screens: number) => {
+    await stage.evaluate((el, n) => window.scrollTo(0, el.clientHeight * n), screens)
   }
-  await expect(stage).toHaveAttribute('data-scene', '0')
+  const pose = (el: typeof table) => el.evaluate(e => ({
+    x: parseFloat((e as HTMLElement).style.getPropertyValue('--x')),
+    y: parseFloat((e as HTMLElement).style.getPropertyValue('--y')),
+    size: parseFloat((e as HTMLElement).style.getPropertyValue('--size')),
+    angle: parseFloat((e as HTMLElement).style.getPropertyValue('--angle')),
+  }))
+  await expect(stage).toHaveAttribute('data-phase', 'hero')
   await expect(page.getByRole('heading', { name: 'El sabor juega en equipo.' })).toBeVisible()
   expect(await story.evaluate(el => el.clientHeight > innerHeight * 2)).toBe(true)
-  const initialTransform = await page.locator('.hero__art').evaluate(el => getComputedStyle(el).transform)
-  await scrollTo(.15)
-  await expect.poll(() => page.locator('.hero__art').evaluate(el => getComputedStyle(el).transform)).not.toBe(initialTransform)
-  await scrollTo(.48)
-  await expect(stage).toHaveAttribute('data-scene', '1')
-  await expect(page.getByRole('heading', { name: 'El partido empieza aquí.' })).toBeVisible()
+  await expect.poll(async () => (await pose(table)).size).toBeGreaterThan(0)
+  const initial = await pose(table)
+  await scrollScreens(.5)
+  await expect.poll(async () => (await pose(table)).size).toBeLessThan(initial.size)
+  await scrollScreens(1)
+  await expect(stage).toHaveAttribute('data-phase', 'table')
+  const revealedTable = await pose(table)
+  const revealedPizza = await flight.boundingBox()
+  expect(revealedTable.angle).toBe(0)
+  expect(revealedPizza).not.toBeNull()
   expect(await stage.evaluate(el => Math.abs(el.getBoundingClientRect().top))).toBeLessThan(2)
-  await scrollTo(1)
-  await expect(stage).toHaveAttribute('data-scene', '2')
-  await expect(page.getByRole('heading', { name: 'Tu pizza. Tus reglas.' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Empezar mi jugada' })).toBeInViewport()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
-  await scrollTo(0)
-  await expect(stage).toHaveAttribute('data-scene', '0')
-  await expect.poll(() => page.locator('.hero__art').evaluate(el => getComputedStyle(el).transform)).toBe(initialTransform)
-  await page.getByRole('button', { name: 'Tu jugada', exact: true }).click()
-  await expect(stage).toHaveAttribute('data-scene', '2')
-  await page.getByRole('button', { name: 'Empezar mi jugada' }).click()
+  await scrollScreens(1.2)
+  await expect(stage).toHaveAttribute('data-phase', 'departure')
+  expect(await pose(table)).toEqual(revealedTable)
+  expect((await flight.boundingBox())!.y).toBeGreaterThan(revealedPizza!.y + 10)
+  await scrollScreens(1.85)
+  await expect(stage).toHaveAttribute('data-phase', 'transfer')
+  expect(await pose(table)).toEqual(revealedTable)
+  await expect(target).toHaveCSS('visibility', 'hidden')
+  await story.evaluate(el => window.scrollTo(0, el.clientHeight))
+  await expect(stage).toHaveAttribute('data-phase', 'carta')
   await expect(page).toHaveURL(/#carta$/)
+  await expect(target).toHaveCSS('visibility', 'visible')
+  await expect(flight).toHaveCSS('opacity', '0')
+  await expect(page.getByRole('heading', { name: 'La alineación. Caprese' })).toBeVisible()
+  const landedPizza = (await target.boundingBox())!
+  const flightBox = (await flight.boundingBox())!
+  for (const key of ['x', 'y', 'width', 'height'] as const) {
+    expect(flightBox[key]).toBeCloseTo(landedPizza[key], 0)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+  // Reversing the scroll returns the same pizza to the same table.
+  await scrollScreens(0)
+  await expect(stage).toHaveAttribute('data-phase', 'hero')
+  await expect.poll(() => pose(table)).toEqual(initial)
+  await page.getByRole('button', { name: 'Ver carta' }).click()
+  await expect(page).toHaveURL(/#carta$/)
+  await expect(page.locator('.landing-experience')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'La alineación. Caprese' })).toBeVisible()
   expect(await page.evaluate(() => scrollY)).toBe(0)
+  const direct = page.locator('.builder__visual [data-pizza-surface]')
+  await expect.poll(async () => {
+    const directPizza = (await direct.boundingBox())!
+    return Math.max(...(['x', 'y', 'width', 'height'] as const).map(key => Math.abs(directPizza[key] - landedPizza[key])))
+  }).toBeLessThan(.5)
 })
 
 test('permite saltar la introducción y respeta la preferencia de movimiento reducido', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await expect(page.locator('.landing-story')).not.toHaveClass(/story--motion/)
-  await expect(page.getByRole('navigation', { name: 'Escenas de la experiencia' })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'El partido empieza aquí.' })).toBeVisible()
+  await expect(page.locator('.landing-experience')).not.toHaveClass(/story--motion/)
+  await expect(page.locator('.static-pizza')).toBeVisible()
+  await expect(page.locator('.pizza-flight')).not.toBeVisible()
   await page.getByRole('button', { name: 'Ver carta' }).click()
   await expect(page.getByRole('heading', { name: 'La alineación. Caprese' })).toBeVisible()
 })
