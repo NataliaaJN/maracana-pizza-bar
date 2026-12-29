@@ -95,18 +95,22 @@ onBeforeUnmount(()=>{
   <section class="builder screen" :class="{'builder--split':split}" aria-labelledby="builder-title">
     <OrderTabs :cart="cart" @select="emit('select',$event)" @add="emit('add')" @duplicate="emit('duplicate')" @remove="emit('remove',$event)"/>
     <div class="builder__copy">
-      <h1 id="builder-title" class="display display--whole" v-if="!split">La alineación.<br/><em>{{pizza.name}}</em></h1>
-      <h1 id="builder-title" class="display" v-else>Mitad y<br/><em>mitad.</em></h1>
+      <h1 id="builder-title" class="display display--whole">{{split ? 'Mitad y' : 'La alineación.'}}<br/><em>{{split ? 'mitad.' : pizza.name}}</em></h1>
       <div class="accent-line"></div>
-      <p v-if="!split">{{pizza.ingredients.join(', ')}}.</p>
+      <p class="builder__description">
+        <span>{{split ? 'Elige un sabor para cada mitad.' : pizza.ingredients.join(', ') + '.'}}</span>
+        <span v-for="item in pizzas" :key="item.id" class="description-reserve" aria-hidden="true">{{item.ingredients.join(', ')}}.</span>
+        <span class="description-reserve" aria-hidden="true">Elige un sabor para cada mitad.</span>
+      </p>
       <div class="size-control"><span>Tamaño</span><div class="segmented" role="group" aria-label="Tamaño de pizza"><button v-for="size in pizzaSizes" :key="size" :aria-pressed="order.size===size" :class="{active:order.size===size}" @click="emit('update',{...order,size})">{{size}}</button></div></div>
       <div class="segmented" role="group" aria-label="Formato de pizza">
         <button :aria-pressed="!split" :class="{active:!split}" @click="switchMode('whole')">Entera</button>
         <button :aria-pressed="split" :class="{active:split}" @click="switchMode('half')">Mitad y mitad</button>
       </div>
-      <FlavorSelector v-if="!split" :selected="order.left" @select="chooseFlavor"/>
-      <div v-if="split" class="half-selectors">
-        <p>Elige un sabor para cada mitad.</p>
+      <div v-if="!split" class="builder__flavors">
+        <FlavorSelector :selected="order.left" @select="chooseFlavor"/>
+      </div>
+      <div v-else class="half-selectors">
         <label v-for="(which,i) in (['left','right'] as const)" :key="which" class="half-select">
           <img :src="asset('wood-'+order[which])" alt=""/>
           <span><span>Mitad {{i+1}}</span><select :class="{active:side===which}" :value="order[which]" @focus="side=which" @change="choose(which,$event)"><option v-for="item in pizzas" :key="item.id" :value="item.id">{{item.name}}</option></select></span>
@@ -167,6 +171,7 @@ onBeforeUnmount(()=>{
   background: radial-gradient(ellipse at 50% 49%, #542044 0%, #361032 48%, #280b24 100%);
 }
 .builder__copy,.subs {min-width:0;position:relative;z-index:1}
+.builder__copy {align-self:start}
 .builder__copy h1 {font-size:clamp(2.8rem, 4.45vw, 5.2rem);margin-bottom:clamp(12px, 2svh, 20px)}
 .builder__copy h1.display--whole {font-size:clamp(2.25rem, 3.4vw, 4.2rem)}
 .display--whole em {font-size:1.2em}
@@ -342,8 +347,20 @@ onBeforeUnmount(()=>{
 .builder__copy .segmented button {min-width:0;min-height:38px;padding:4px 6px;font-size:clamp(.95rem,1.1vw,1.1rem)}
 .builder__copy .size-control .segmented button {min-height:34px}
 .builder__copy > .segmented {max-width:340px}
-.builder__copy .half-selectors {margin-top:24px}
-.builder__copy .half-selectors p {font-size:.9rem;margin-bottom:16px}
+.builder__copy .builder__flavors,.builder__copy .half-selectors {margin-top:32px}
+.builder__copy .builder__flavors :deep(.flavor-selector) {margin-top:0}
+.builder__copy .builder__flavors :deep(.flavor-player) {gap:10px;text-align:center}
+.builder__copy .builder__flavors :deep(.flavor-player span) {max-width:100%;overflow-wrap:anywhere;line-height:1.1}
+@media(min-width:851px) and (max-width:1150px), (max-width:400px) {
+  .builder__copy .builder__flavors :deep(.flavor-arrow) {width:20px}
+  .builder__copy .builder__flavors :deep(.flavor-player) {font-size:.85rem}
+}
+.builder__copy .builder__description {display:grid;min-width:0;margin-bottom:0}
+.builder__description > span {grid-area:1/1;min-width:0}
+.description-reserve {visibility:hidden;pointer-events:none}
+.builder__copy h1.display--whole {font-size:clamp(1.7rem,2.65vw,3.8rem);line-height:1.04;min-height:2.08em}
+.builder__copy h1.display--whole em {font-size:1em;display:block}
+.builder__copy h1.display--whole br {display:none}
 .builder__copy .half-select {gap:12px;margin-bottom:16px;padding-bottom:16px}
 .builder__copy .half-select:last-child {margin-bottom:0;padding-bottom:0;border-bottom:0}
 .builder__copy .half-select img {width:40px;height:52px}
@@ -354,13 +371,16 @@ onBeforeUnmount(()=>{
 .builder__copy .segmented button:focus:not(:focus-visible),.builder__copy select:focus:not(:focus-visible) {outline:none}
 @media(min-width:851px) and (max-height:700px) {
   .builder__copy .size-control {margin:14px 0}
-  .builder__copy .half-selectors {margin-top:18px}
+  .builder__copy .builder__flavors,.builder__copy .half-selectors {margin-top:24px}
   .builder__copy .half-select {margin-bottom:12px;padding-bottom:12px}
 }
 @media(max-width:850px) {
   .builder__copy .size-control {margin:16px 0}
   .builder__copy .segmented button,.builder__copy .size-control .segmented button {min-height:44px}
-  .builder__copy .half-selectors {margin-top:20px;gap:14px}
+  .builder__copy .builder__flavors,.builder__copy .half-selectors {margin-top:24px}
+  .builder__copy .half-selectors {gap:14px}
+  .builder__copy h1.display--whole {font-size:clamp(2rem,6.2vw,3rem)}
+  .builder__copy h1.display--whole em::before {content:none}
   .builder__copy .half-select {margin:0;padding:0}
 }
 </style>
